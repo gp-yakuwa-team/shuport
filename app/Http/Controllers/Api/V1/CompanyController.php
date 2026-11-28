@@ -19,8 +19,11 @@ use App\Support\ErrorRecorder;
 use App\Support\LoginInfoCipher;
 use App\Support\LoginInfoCipherException;
 use App\Support\ProblemDetails;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
 {
@@ -215,12 +218,78 @@ class CompanyController extends Controller
     }
 
     /**
-     * API-18 企業一覧取得: 企業一覧（No.5）を返す（検索・絞り込み）。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
+     * API-18 企業一覧取得: 企業一覧（No.5）を返す（検索・絞り込み。詳細設計書 v5 付録A A.4）。
+     * 並び順は updated_at 降順・同値は id 昇順、es_deadline_at を含める（2026-11-27 SV 回答）。
+     * search は企業名の部分一致（大文字・小文字は区別せず、全角・半角は区別する。% _ \ は文字として扱う）。
+     * research_status・es_deadline_at は企業の数によらず1回ずつの問い合わせで取る。
      */
     public function index(Request $request): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(Company::SELECTION_STATUSES)],
+        ]);
+
+        $query = Company::query()
+            ->where('user_id', $request->user()->id)
+            ->orderByDesc('updated_at')
+            ->orderBy('id');
+
+        if (isset($validated['search'])) {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $validated['search']);
+            $query->whereRaw("lower(company_name) like lower(?) escape '\\'", ['%'.$escaped.'%']);
+        }
+
+        if (isset($validated['status'])) {
+            $query->where('selection_status', $validated['status']);
+        }
+
+        $companies = $query->get();
+
+        if ($companies->isEmpty()) {
+            return response()->json(['data' => []]);
+        }
+
+        $ids = $companies->pluck('id')->all();
+
+        $researchJobs = AiJob::query()
+            ->whereIn('company_id', $ids)
+            ->where('job_type', '企業研究')
+            ->orderByDesc('created_at')
+            ->get()
+            ->unique('company_id')
+            ->keyBy('company_id');
+
+        $now = now();
+        $deadlines = DB::table('events')
+            ->whereIn('company_id', $ids)
+            ->where('event_type', 'ES締切')
+            ->groupBy('company_id')
+            ->selectRaw('company_id, min(case when start_at >= ? then start_at end) as next_at, max(case when start_at < ? then start_at end) as last_at', [$now, $now])
+            ->get()
+            ->keyBy('company_id');
+
+        $data = $companies->map(function (Company $company) use ($researchJobs, $deadlines) {
+            // toArray() で日時を +09:00 の形にする（FormatsDatesForApi。決定20）
+            $attrs = $company->toArray();
+            $deadline = $deadlines->get($company->id);
+            $deadlineAt = $deadline->next_at ?? $deadline->last_at ?? null;
+
+            return [
+                'id' => $company->id,
+                'company_name' => $company->company_name,
+                'industry' => $company->industry,
+                'selection_status' => $company->selection_status,
+                'research_status' => $researchJobs->get($company->id)?->apiStatus(),
+                // 集計の値はモデルの casts が効かないため、FormatsDatesForApi::serializeDate と同じ形（Y-m-d\TH:i:sP）にする
+                'es_deadline_at' => $deadlineAt === null ? null
+                    : CarbonImmutable::parse((string) $deadlineAt)->setTimezone('Asia/Tokyo')->format('Y-m-d\TH:i:sP'),
+                'created_at' => $attrs['created_at'],
+                'updated_at' => $attrs['updated_at'],
+            ];
+        })->values();
+
+        return response()->json(['data' => $data]);
     }
 
     /**
