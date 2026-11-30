@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Render のプロキシの背後で動くため、転送ヘッダー（X-Forwarded-Proto 等）を信頼する。
+        // 信頼しないと https のページから http のアセット URL が生成され、ブラウザに遮断される。
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             // Supabase の JWT を検証する認証ガード（B4）
             'supabase.auth' => AuthenticateSupabaseToken::class,
