@@ -15,21 +15,29 @@
          ログイン画面へ移す（3.4 セキュリティ設計 1-3）。
          利用者のデータは埋め込まず、表示後に API で取得する（決定13）。
          共通ナビに ES作成・編集（No.7）は置かない（決定3）。 --}}
-    <div>
-        <aside>
-            <p>ShuPort</p>
+    <div class="min-h-screen bg-slate-100">
+        <aside class="fixed inset-y-0 left-0 z-20 w-[208px] bg-white border-r border-slate-200">
+            <a href="{{ route('dashboard') }}" class="flex h-[72px] items-center gap-3 px-4 text-navy font-bold">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full text-brand">
+                    <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M8 13l2-5 6 3-2 5-6-3z"></path>
+                    </svg>
+                </span>
+                <span class="text-[20px]">ShuPort</span>
+            </a>
             <nav>
-                <ul>
-                    <li><a href="{{ route('dashboard') }}">ダッシュボード</a></li>
-                    <li><a href="{{ route('companies.index') }}">企業一覧</a></li>
-                    <li><a href="{{ route('calendar') }}">カレンダー</a></li>
-                    <li><a href="{{ route('tasks.index') }}">タスク</a></li>
-                    <li><a href="{{ route('mypage') }}">マイページ</a></li>
-                    <li><a href="{{ route('settings') }}">設定</a></li>
+                <ul class="mt-2 space-y-1 px-4">
+                    <li><a href="{{ route('dashboard') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-700"><span class="text-[20px]">⌘</span>ホーム画面</a></li>
+                    <li><a href="{{ route('mypage') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-700"><span class="text-[20px]">♙</span>マイページ</a></li>
+                    <li><a href="{{ route('companies.index') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-brand bg-brand-bg"><span class="text-[20px]">▦</span>企業一覧</a></li>
+                    <li><a href="{{ route('calendar') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-700"><span class="text-[20px]">▢</span>カレンダー</a></li>
+                    <li><a href="{{ route('tasks.index') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-700"><span class="text-[20px]">☑</span>タスク一覧</a></li>
+                    <li><a href="{{ route('settings') }}" class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm text-slate-700"><span class="text-[20px]">⚙</span>設定</a></li>
                 </ul>
             </nav>
         </aside>
-        <main>
+        <main class="ml-[208px] min-h-screen px-7 py-6">
             @yield('content')
         </main>
     </div>
