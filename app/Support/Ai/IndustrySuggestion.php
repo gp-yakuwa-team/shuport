@@ -26,6 +26,13 @@ class IndustrySuggestion
             return null;
         }
 
+        // AI を呼ぶ時点で数える（AI設計書 V5 3.2.4・API定義書 v18 第5章）。
+        $log = AiUsageGate::record(
+            $user->id,
+            (string) config('ai.gemini.model'),
+            '業界の候補',
+        );
+
         try {
             // 総期限15秒のうち、Gemini に12秒、切り替え先の Workers AI に残り3秒を割り当てる。
             $result = $this->gateway->generateResult(
@@ -42,23 +49,18 @@ class IndustrySuggestion
             return null;
         }
 
+        // 切り替え後のモデルと、応答があったときのトークン数で上書きする。
+        $log->update([
+            'model_name' => $result->model,
+            'input_tokens' => $result->inputTokens,
+            'output_tokens' => $result->outputTokens,
+        ]);
+
         $industry = $result->data['industry'] ?? null;
 
         if (! is_string($industry) || ! in_array($industry, Company::INDUSTRIES, true)) {
             return null;
         }
-
-        // 候補が得られた場合だけ数える（詳細設計書 v5 付録A A.4・API-17）。
-        $log = AiUsageGate::record(
-            $user->id,
-            $result->model,
-            '業界の候補',
-        );
-
-        $log->update([
-            'input_tokens' => $result->inputTokens,
-            'output_tokens' => $result->outputTokens,
-        ]);
 
         return $industry;
     }

@@ -125,7 +125,8 @@ class IndustrySuggestionApiTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('data.industry', null);
         $this->assertDatabaseHas('error_logs', ['error_type' => '外部サービス']);
-        $this->assertDatabaseMissing('ai_usage_logs', ['purpose' => '業界の候補']);
+        $this->assertDatabaseHas('ai_usage_logs', ['purpose' => '業界の候補']);
+        $this->assertSame(1, DB::table('ai_usage_logs')->where('purpose', '業界の候補')->count());
     }
 
     public function test_falls_back_to_workers_ai_and_records_its_model(): void
@@ -165,7 +166,8 @@ class IndustrySuggestionApiTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.industry', null);
-        $this->assertDatabaseMissing('ai_usage_logs', ['purpose' => '業界の候補']);
+        $this->assertDatabaseHas('ai_usage_logs', ['purpose' => '業界の候補']);
+        $this->assertSame(1, DB::table('ai_usage_logs')->where('purpose', '業界の候補')->count());
     }
 
     public function test_returns_null_at_generation_limit_without_calling_ai(): void
