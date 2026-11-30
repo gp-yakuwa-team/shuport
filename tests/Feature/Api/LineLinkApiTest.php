@@ -18,6 +18,8 @@ class LineLinkApiTest extends TestCase
 {
     private string $userId;
 
+    private string $otherUserId;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -35,15 +37,29 @@ class LineLinkApiTest extends TestCase
             $table->string('code_hash')->unique();
             $table->timestamp('expires_at');
         });
+        Schema::create('pending_line_events', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('user_id');
+        });
 
         $this->userId = (string) Str::uuid();
+        $this->otherUserId = (string) Str::uuid();
 
         DB::table('users')->insert([
-            'id' => $this->userId,
-            'line_user_id' => 'U1234567890',
-            'is_demo' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
+            [
+                'id' => $this->userId,
+                'line_user_id' => 'U1234567890',
+                'is_demo' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => $this->otherUserId,
+                'line_user_id' => 'U0987654321',
+                'is_demo' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ]);
 
         $verifier = Mockery::mock(JwtVerifier::class);
@@ -87,10 +103,19 @@ class LineLinkApiTest extends TestCase
     {
         $this->postJson('/api/v1/line/link-code', [], $this->headers())->assertStatus(201);
 
+        $ownPendingId = (string) Str::uuid();
+        $otherPendingId = (string) Str::uuid();
+        DB::table('pending_line_events')->insert([
+            ['id' => $ownPendingId, 'user_id' => $this->userId],
+            ['id' => $otherPendingId, 'user_id' => $this->otherUserId],
+        ]);
+
         $response = $this->deleteJson('/api/v1/line/link', [], $this->headers());
 
         $response->assertStatus(204);
         $this->assertDatabaseHas('users', ['id' => $this->userId, 'line_user_id' => null]);
         $this->assertSame(0, LineOneTimeCode::count());
+        $this->assertDatabaseMissing('pending_line_events', ['id' => $ownPendingId]);
+        $this->assertDatabaseHas('pending_line_events', ['id' => $otherPendingId]);
     }
 }

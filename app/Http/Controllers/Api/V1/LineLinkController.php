@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\LineOneTimeCode;
+use App\Models\PendingLineEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LineLinkController extends Controller
 {
@@ -46,8 +48,11 @@ class LineLinkController extends Controller
     {
         $user = $request->user();
 
-        $user->update(['line_user_id' => null]);
-        LineOneTimeCode::query()->where('user_id', $user->id)->delete();
+        DB::transaction(function () use ($user): void {
+            $user->update(['line_user_id' => null]);
+            LineOneTimeCode::query()->where('user_id', $user->id)->delete();
+            PendingLineEvent::query()->where('user_id', $user->id)->delete();
+        });
 
         return response()->json(null, 204);
     }
