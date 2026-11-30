@@ -16,18 +16,6 @@ export default async function init() {
     let appliedStatuses = new Set(SELECTION_STATUSES);
     let appliedSort = 'updated-desc';
 
-    const STATUS_LABELS = {
-        '検討中': '検討中',
-        'エントリー済み': 'エントリー中',
-        '書類選考中': '書類選考中',
-        '一次面接': '一次面接中',
-        '二次面接': '二次面接中',
-        '最終面接': '最終面接中',
-        '内定': '内定',
-        '辞退': '辞退',
-        'お見送り': '不採用',
-    };
-
     const allLabel = document.createElement('label');
     allLabel.className = 'flex items-center gap-2 text-sm';
     const allCheckbox = document.createElement('input');
@@ -50,7 +38,7 @@ export default async function init() {
         checkbox.checked = true;
         checkbox.className = 'h-4 w-4';
         const text = document.createElement('span');
-        text.textContent = STATUS_LABELS[status];
+        text.textContent = status;
         const count = document.createElement('span');
         count.dataset.statusCount = status;
         count.className = 'ml-auto text-xs text-slate-500';
@@ -58,20 +46,19 @@ export default async function init() {
         statusCheckboxes.append(label);
     });
 
-    function industryGroup(industry) {
-        if (industry?.startsWith('メーカー')) return 'メーカー';
-        if (industry === '商社') return '商社';
-        if (industry?.startsWith('金融')) return '金融';
-        if (industry === 'IT・ソフトウェア・通信') return 'インターネット';
-        return 'その他';
-    }
-
     function formatDate(value) {
         if (!value) return '—';
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return '—';
         const pad = (n) => String(n).padStart(2, '0');
         return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function formatResearchStatus(status) {
+        if (status === 'succeeded') return '完了';
+        if (status === 'processing') return '処理中';
+        if (status === 'failed') return '失敗';
+        return '未実行';
     }
 
     function render() {
@@ -88,12 +75,11 @@ export default async function init() {
 
         let rows = companies.filter((company) => {
             if (!appliedStatuses.has(company.selection_status)) return false;
-            if (industryFilter.value && industryGroup(company.industry) !== industryFilter.value) return false;
+            if (industryFilter.value && company.industry !== industryFilter.value) return false;
             return true;
         });
 
         if (appliedSort === 'updated-asc') rows.sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
-        if (appliedSort === 'created-desc') rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         if (appliedSort === 'name-asc') rows.sort((a, b) => a.company_name.localeCompare(b.company_name, 'ja'));
         if (appliedSort === 'updated-desc') rows.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
 
@@ -107,12 +93,11 @@ export default async function init() {
                 </td>
                 <td class="px-3 text-brand-light">${escapeHtml(company.industry)}</td>
                 <td class="px-3">
-                    <select class="h-10 w-[150px] rounded-xl border border-slate-300 bg-white px-3 text-sm" data-status-view disabled>
-                        ${SELECTION_STATUSES.map((status) => `<option${status === company.selection_status ? ' selected' : ''}>${escapeHtml(STATUS_LABELS[status])}</option>`).join('')}
-                    </select>
+                    <span class="text-sm text-slate-700">${escapeHtml(company.selection_status)}</span>
                 </td>
-                <td class="px-3 text-xs text-slate-400">${formatDate(company.created_at)}</td>
-                <td class="px-3 text-xs text-slate-400">${formatDate(company.updated_at)}</td>
+                <td class="px-3 text-sm">${escapeHtml(formatResearchStatus(company.research_status))}</td>
+                <td class="px-3 text-xs text-slate-500">${formatDate(company.es_deadline_at)}</td>
+                <td class="px-3 text-sm">${company.es_exists ? 'あり' : 'なし'}</td>
             `;
             tbody.append(tr);
         });
@@ -128,7 +113,23 @@ export default async function init() {
     async function load() {
         const params = new URLSearchParams();
         if (search.value) params.set('search', search.value);
-        const data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+
+        let data;
+        if (appliedStatuses.size === 0) {
+            data = [];
+        } else if (appliedStatuses.size === SELECTION_STATUSES.length) {
+            data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+        } else {
+            const responses = await Promise.all(
+                [...appliedStatuses].map(async (status) => {
+                    const statusParams = new URLSearchParams(params);
+                    statusParams.set('status', status);
+                    return api(`/api/v1/companies?${statusParams}`);
+                }),
+            );
+            data = responses.flat();
+        }
+
         companies = data ?? [];
         render();
     }
@@ -174,13 +175,13 @@ export default async function init() {
         else selectedStatuses.delete(e.target.value);
         allCheckbox.checked = selectedStatuses.size === SELECTION_STATUSES.length;
     });
-    document.getElementById('filter-apply').addEventListener('click', () => {
+    document.getElementById('filter-apply').addEventListener('click', async () => {
         appliedStatuses = new Set(selectedStatuses);
         appliedSort = sortOrder.value;
         modal.hidden = true;
-        render();
+        await load();
     });
-    document.getElementById('filter-reset').addEventListener('click', () => {
+    document.getElementById('filter-reset').addEventListener('click', async () => {
         selectedStatuses = new Set(SELECTION_STATUSES);
         appliedStatuses = new Set(SELECTION_STATUSES);
         industryFilter.value = '';
@@ -190,7 +191,7 @@ export default async function init() {
         statusCheckboxes.querySelectorAll('input[value]').forEach((checkbox) => {
             checkbox.checked = true;
         });
-        render();
+        await load();
     });
     tbody.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-detail]');

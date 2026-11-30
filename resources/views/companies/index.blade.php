@@ -8,7 +8,7 @@
         <div class="mb-5 flex items-center justify-between">
             <div>
                 <h1 class="text-[22px] font-bold text-navy">企業一覧・選考状況管理</h1>
-                <p class="mt-1 text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。外部AI研究は未接続です。</p>
+                <p class="mt-1 text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。</p>
             </div>
             <a href="{{ route('companies.create') }}" class="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm">＋ 新規企業追加</a>
         </div>
@@ -26,10 +26,22 @@
                     <label for="industry-filter" class="mb-2 block text-xs font-bold text-slate-600">業界で絞り込み</label>
                     <select id="industry-filter" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
                         <option value="">すべての業界</option>
-                        <option value="メーカー">メーカー</option>
+                        <option value="メーカー（機械・電機・自動車）">メーカー（機械・電機・自動車）</option>
+                        <option value="メーカー（素材・化学）">メーカー（素材・化学）</option>
+                        <option value="メーカー（食品・日用品・医薬品）">メーカー（食品・日用品・医薬品）</option>
                         <option value="商社">商社</option>
-                        <option value="金融">金融</option>
-                        <option value="インターネット">インターネット</option>
+                        <option value="小売・流通">小売・流通</option>
+                        <option value="金融（銀行・証券・保険）">金融（銀行・証券・保険）</option>
+                        <option value="IT・ソフトウェア・通信">IT・ソフトウェア・通信</option>
+                        <option value="広告・出版・マスコミ">広告・出版・マスコミ</option>
+                        <option value="コンサルティング">コンサルティング</option>
+                        <option value="建設・不動産">建設・不動産</option>
+                        <option value="運輸・物流">運輸・物流</option>
+                        <option value="電力・ガス・エネルギー">電力・ガス・エネルギー</option>
+                        <option value="人材・教育">人材・教育</option>
+                        <option value="医療・福祉">医療・福祉</option>
+                        <option value="ホテル・旅行・外食・レジャー">ホテル・旅行・外食・レジャー</option>
+                        <option value="官公庁・団体">官公庁・団体</option>
                         <option value="その他">その他</option>
                     </select>
                 </div>
@@ -40,11 +52,12 @@
                 <table class="w-full table-fixed text-left">
                     <thead class="bg-slate-50">
                         <tr class="h-12 text-xs text-slate-500">
-                            <th class="w-[25%] px-5 font-bold">企業名</th>
+                            <th class="w-[22%] px-5 font-bold">企業名</th>
                             <th class="w-[20%] px-3 font-bold">業界</th>
-                            <th class="w-[18%] px-3 font-bold">選考ステータス</th>
-                            <th class="w-[20%] px-3 font-bold">登録日</th>
-                            <th class="w-[17%] px-3 font-bold">最終更新日時</th>
+                            <th class="w-[16%] px-3 font-bold">選考ステータス</th>
+                            <th class="w-[14%] px-3 font-bold">研究の状態</th>
+                            <th class="w-[14%] px-3 font-bold">ES締切</th>
+                            <th class="w-[14%] px-3 font-bold">ESの有無</th>
                         </tr>
                     </thead>
                     <tbody id="company-rows" class="divide-y divide-slate-100"></tbody>
@@ -69,7 +82,6 @@
                 <select id="sort-order" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
                     <option value="updated-desc">最終更新日：降順</option>
                     <option value="updated-asc">最終更新日：昇順</option>
-                    <option value="created-desc">登録日：降順</option>
                     <option value="name-asc">企業名：昇順</option>
                 </select>
             </div>

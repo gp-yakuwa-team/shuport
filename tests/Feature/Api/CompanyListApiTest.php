@@ -181,6 +181,7 @@ class CompanyListApiTest extends TestCase
             'industry' => 'IT・ソフトウェア・通信',
             'selection_status' => 'エントリー済み',
             'research_status' => 'succeeded',
+            'es_exists' => false,
             'es_deadline_at' => '2026-11-25T17:00:00+09:00',
             'created_at' => '2026-11-20T10:00:00+09:00',
             'updated_at' => '2026-11-20T10:00:00+09:00',

@@ -23,6 +23,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
@@ -269,7 +270,16 @@ class CompanyController extends Controller
             ->get()
             ->keyBy('company_id');
 
-        $data = $companies->map(function (Company $company) use ($researchJobs, $deadlines) {
+        $esCompanyIds = Schema::hasTable('entry_sheets')
+            ? DB::table('entry_sheets')
+                ->whereIn('company_id', $ids)
+                ->distinct()
+                ->pluck('company_id')
+                ->all()
+            : [];
+        $esCompanyIdSet = array_fill_keys($esCompanyIds, true);
+
+        $data = $companies->map(function (Company $company) use ($researchJobs, $deadlines, $esCompanyIdSet) {
             // toArray() で日時を +09:00 の形にする（FormatsDatesForApi。決定20）
             $attrs = $company->toArray();
             $deadline = $deadlines->get($company->id);
@@ -281,6 +291,7 @@ class CompanyController extends Controller
                 'industry' => $company->industry,
                 'selection_status' => $company->selection_status,
                 'research_status' => $researchJobs->get($company->id)?->apiStatus(),
+                'es_exists' => isset($esCompanyIdSet[$company->id]),
                 // 集計の値はモデルの casts が効かないため、FormatsDatesForApi::serializeDate と同じ形（Y-m-d\TH:i:sP）にする
                 'es_deadline_at' => $deadlineAt === null ? null
                     : CarbonImmutable::parse((string) $deadlineAt)->setTimezone('Asia/Tokyo')->format('Y-m-d\TH:i:sP'),
