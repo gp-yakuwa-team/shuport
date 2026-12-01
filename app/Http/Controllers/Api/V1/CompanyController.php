@@ -368,43 +368,40 @@ class CompanyController extends Controller
     /**
      * API-20 選考ステータス変更: ステータスを変え、変更の履歴（selection_status_histories）を残す。
      * ステータスは確定9種のみ。他人の企業・存在しない企業は 404。
-     * 変更がある場合だけ履歴を作成する（詳細設計書 v7 付録A A.4）。
+     * 同じ値への変更は 200 を返すが履歴は残さない（詳細設計書 v6 付録A）。
      */
     public function updateStatus(Request $request, string $companyId): JsonResponse
     {
         $validated = $request->validate([
-            'selection_status' => ['required', 'string', Rule::in(Company::SELECTION_STATUSES)],
+            'selection_status' => ['required', Rule::in(Company::SELECTION_STATUSES)],
         ]);
 
-        return DB::transaction(function () use ($request, $companyId, $validated): JsonResponse {
-            $company = Company::query()
-                ->where('user_id', $request->user()->id)
-                ->whereKey($companyId)
-                ->lockForUpdate()
-                ->first();
+        $company = $this->ownCompany($request, $companyId);
 
-            if ($company === null) {
-                return ProblemDetails::response(404, '企業が見つかりません', $request);
-            }
+        if ($company instanceof JsonResponse) {
+            return $company;
+        }
 
-            $newStatus = $validated['selection_status'];
-            if ($company->selection_status !== $newStatus) {
-                $previousStatus = $company->selection_status;
-                $company->selection_status = $newStatus;
-                $company->save();
+        $newStatus = $validated['selection_status'];
 
-                SelectionStatusHistory::query()->create([
+        if ($company->selection_status !== $newStatus) {
+            $fromStatus = $company->selection_status;
+
+            DB::transaction(function () use ($company, $fromStatus, $newStatus) {
+                $company->update(['selection_status' => $newStatus]);
+
+                SelectionStatusHistory::create([
                     'company_id' => $company->id,
-                    'from_status' => $previousStatus,
+                    'from_status' => $fromStatus,
                     'to_status' => $newStatus,
                 ]);
-            }
+            });
+        }
 
-            return response()->json(['data' => [
-                'company_id' => $company->id,
-                'selection_status' => $company->selection_status,
-            ]]);
-        });
+        return response()->json(['data' => [
+            'company_id' => $company->id,
+            'selection_status' => $newStatus,
+        ]]);
     }
 
     /**
@@ -444,21 +441,81 @@ class CompanyController extends Controller
     /**
      * API-22 採用サイトログイン情報保存: 登録・変更する。セッションの追加確認の対象
      * （トークンの session_id が auth.sessions に存在すること。3.4 1-10）。体験用アカウントは 403。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
+     * PUT の全項目置き換え（空は消去）。ID とパスワードは専用の鍵で暗号化して保存し、
+     * 応答にはパスワードを含めない（詳細設計書 v6 付録A、基本設計書 v16 8.4）。
      */
-    public function updateLoginInfo(Request $request): JsonResponse
+    public function updateLoginInfo(Request $request, string $companyId, LoginInfoCipher $cipher): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $validated = $request->validate([
+            'login_url' => ['nullable', 'url', 'max:2000'],
+            'login_id' => ['nullable', 'string', 'max:255'],
+            'password' => ['nullable', 'string', 'max:128'],
+        ]);
+
+        $company = $this->ownCompany($request, $companyId);
+
+        if ($company instanceof JsonResponse) {
+            return $company;
+        }
+
+        try {
+            $loginIdEncrypted = ($validated['login_id'] ?? null) !== null
+                ? $cipher->encrypt($validated['login_id']) : null;
+            $passwordEncrypted = ($validated['password'] ?? null) !== null
+                ? $cipher->encrypt($validated['password']) : null;
+        } catch (LoginInfoCipherException $e) {
+            ErrorRecorder::record($e, '例外', 'api.login-info.update');
+
+            return ProblemDetails::response(500, 'サーバーエラーが発生しました。時間をおいて再度お試しください。', $request);
+        }
+
+        CompanyLoginInfo::updateOrCreate(
+            ['company_id' => $company->id],
+            [
+                'login_url' => $validated['login_url'] ?? null,
+                'login_id_encrypted' => $loginIdEncrypted,
+                'password_encrypted' => $passwordEncrypted,
+            ]
+        );
+
+        return response()->json(['data' => [
+            'login_url' => $validated['login_url'] ?? null,
+            'login_id' => $validated['login_id'] ?? null,
+        ]]);
     }
 
     /**
      * API-23 採用サイトのパスワード表示: 伏せ字を外すときにパスワードを返す。
      * セッションの追加確認の対象（3.4 1-10）。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
+     * パスワードが登録されていない場合は 404（詳細設計書 v6 付録A）。
      */
-    public function revealPassword(Request $request): JsonResponse
+    public function revealPassword(Request $request, string $companyId, LoginInfoCipher $cipher): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $company = $this->ownCompany($request, $companyId);
+
+        if ($company instanceof JsonResponse) {
+            return $company;
+        }
+
+        $info = CompanyLoginInfo::query()
+            ->whereKey($company->id)
+            ->first(['company_id', 'password_encrypted']);
+
+        if ($info === null || ! is_string($info->password_encrypted)) {
+            return ProblemDetails::response(404, 'パスワードが登録されていません', $request);
+        }
+
+        try {
+            $password = $cipher->decrypt($info->password_encrypted);
+        } catch (LoginInfoCipherException $e) {
+            ErrorRecorder::record($e, '例外', 'api.login-info.reveal');
+
+            return ProblemDetails::response(500, 'サーバーエラーが発生しました。時間をおいて再度お試しください。', $request);
+        }
+
+        return response()->json(['data' => [
+            'password' => $password,
+        ]]);
     }
 
     /**

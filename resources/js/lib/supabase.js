@@ -7,4 +7,17 @@ import { createClient } from '@supabase/supabase-js';
 const url = document.querySelector('meta[name="supabase-url"]')?.content;
 const anonKey = document.querySelector('meta[name="supabase-anon-key"]')?.content;
 
+// 認証メールのリンクから戻ってきたときの種類（確認メールなら 'signup'、再設定メールなら 'recovery'）。
+// supabase-js は URL の # 以降を読み取った後に消すので、クライアントを作る前に控えておく。
+const redirectHash = new URLSearchParams(location.hash.slice(1));
+const redirectQuery = new URLSearchParams(location.search);
+export const authRedirectType = redirectHash.get('type');
+
+// リンクが無効・期限切れのときは、error・error_code が付いて戻ってくる
+export const authRedirectError =
+    redirectHash.get('error_code') ??
+    redirectHash.get('error') ??
+    redirectQuery.get('error_code') ??
+    redirectQuery.get('error');
+
 export const supabase = url && anonKey ? createClient(url, anonKey) : null;

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Support\ProblemDetails;
+use App\Support\LineDigestSuspension;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,6 +14,13 @@ class MeController extends Controller
      */
     public function show(Request $request): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $user = $request->user();
+
+        return response()->json(['data' => [
+            'user_id' => $user->id,
+            'is_demo' => (bool) $user->is_demo,
+            'line_linked' => $user->line_user_id !== null && $user->line_user_id !== '',
+            'line_digest_suspended' => LineDigestSuspension::isSuspended(),
+        ]]);
     }
 }

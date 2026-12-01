@@ -1,42 +1,131 @@
 import { api } from '../../lib/api.js';
 import { EVENT_TYPES } from '../../lib/constants.js';
 
-// M2 予定の登録・編集モーダル（詳細設計書 第4章）。
+// M2 予定登録モーダル（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6.3・6.4）。
 // 登録は API-29、変更は API-30、削除は API-31。
-export function openEventForm({ event = null, date = null } = {}) {
+// 時間帯の重なりは、保存したうえで API が warnings に "overlap" を入れて返す
+// （詳細設計書 v7 付録A）。画面は保存後にその旨を知らせる。
+export function openEventForm({ event = null, date = null, onSaved = null, onOverlap = null } = {}) {
     const modal = document.getElementById('modal-event-form');
     const form = document.getElementById('event-form');
+    const errorBox = document.getElementById('event-form-error');
+    const submit = form.querySelector('button[type="submit"]');
     modal.hidden = false;
+    errorBox.hidden = true;
 
     const typeSelect = document.getElementById('event-type');
     if (typeSelect.options.length === 0) {
         EVENT_TYPES.forEach((t) => typeSelect.add(new Option(t, t)));
     }
-    // TODO: 企業の候補（#event-company-list）を API-18 で埋める。
-    // 編集のときは event の値を各欄へ入れる。新規のときは date を開始日時の初期値にする。
+
+    // 企業の候補を API-18 で埋める（コンボボックスの候補）
+    let companies = [];
+    api('/api/v1/companies')
+        .then((data) => {
+            companies = Array.isArray(data) ? data : [];
+            const list = document.getElementById('event-company-list');
+            list.replaceChildren();
+            companies.forEach((c) => {
+                const opt = document.createElement('option');
+                opt.value = c.company_name;
+                list.append(opt);
+            });
+        })
+        .catch(() => {});
+
+    // 欄へ値を入れる。編集のときは event、新規のときは date を開始日の初期値にする
+    const field = (name) => form.elements.namedItem(name);
+    field('title').value = event?.title ?? '';
+    typeSelect.value = event?.event_type ?? '面接';
+    field('company').value = event?.company_name ?? '';
+    field('starts_at').value = event ? event.start_at.slice(0, 16) : `${date ?? ''}T09:00`;
+    field('ends_at').value = event?.end_at ? event.end_at.slice(0, 16) : '';
+    field('meeting_url').value = event?.meeting_url ?? '';
+    field('memo').value = event?.memo ?? '';
     form.dataset.eventId = event?.id ?? '';
     document.getElementById('event-delete').hidden = !event;
 
+    const showError = (text) => {
+        errorBox.textContent = text;
+        errorBox.hidden = false;
+    };
+
     form.onsubmit = async (e) => {
         e.preventDefault();
-        // TODO: 欄の値を集める。重なり（1分でも重なれば警告、保存はできる）の
-        // 確認表示は API の応答に合わせて出す。
-        const body = {};
-        if (form.dataset.eventId) {
-            await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'PUT', body });
-        } else {
-            await api('/api/v1/events', { method: 'POST', body });
+        errorBox.hidden = true;
+
+        const title = field('title').value.trim();
+        if (title === '') return showError('タイトルを入力してください');
+        if ([...title].length > 50) return showError('50文字以内で入力してください');
+        const start = field('starts_at').value;
+        if (start === '') return showError('開始日時を入力してください');
+        const end = field('ends_at').value;
+        if (end !== '' && end <= start) {
+            return showError('終了日時は開始日時より後の時刻を指定してください');
         }
-        modal.hidden = true;
-        location.reload();
+        const meetingUrl = field('meeting_url').value.trim();
+        if (meetingUrl !== '' && !/^https?:\/\//.test(meetingUrl)) {
+            return showError('URLは http:// または https:// で始まる形式で入力してください');
+        }
+        const memo = field('memo').value;
+        if ([...memo].length > 1000) return showError('1000文字以内で入力してください');
+
+        // 企業：候補と一致すれば company_id、自由入力は company_name として送る
+        const companyText = field('company').value.trim();
+        const matched = companies.find((c) => c.company_name === companyText);
+        const body = {
+            title,
+            event_type: typeSelect.value,
+            start_at: start.length === 16 ? `${start}:00` : start,
+            end_at: end === '' ? null : end.length === 16 ? `${end}:00` : end,
+            company_id: matched ? matched.id : null,
+            company_name: companyText === '' || matched ? null : companyText,
+            meeting_url: meetingUrl === '' ? null : meetingUrl,
+            memo: memo === '' ? null : memo,
+        };
+
+        submit.disabled = true;
+        try {
+            const data = form.dataset.eventId
+                ? await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'PUT', body })
+                : await api('/api/v1/events', { method: 'POST', body });
+            modal.hidden = true;
+            if (Array.isArray(data?.warnings) && data.warnings.includes('overlap')) {
+                onOverlap?.();
+            }
+            if (onSaved) await onSaved();
+            else location.reload();
+        } catch (err) {
+            showError(firstError(err) ?? '保存できませんでした。時間をおいて再度お試しください');
+        } finally {
+            submit.disabled = false;
+        }
+        return undefined;
     };
-    document.getElementById('event-delete')?.addEventListener('click', async () => {
-        await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'DELETE' });
+
+    const deleteBtn = document.getElementById('event-delete');
+    deleteBtn.onclick = async () => {
+        if (!window.confirm('この予定を削除しますか？')) return;
+        try {
+            await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'DELETE' });
+            modal.hidden = true;
+            if (onSaved) await onSaved();
+            else location.reload();
+        } catch {
+            showError('削除できませんでした。時間をおいて再度お試しください');
+        }
+    };
+    modal.querySelector('[data-close]').onclick = () => {
         modal.hidden = true;
-        location.reload();
-    });
-    modal.querySelector('[data-close]')?.addEventListener('click', () => {
-        modal.hidden = true;
-    });
-    void date;
+    };
+}
+
+// problem+json の errors から最初の文言を取る
+function firstError(err) {
+    const errors = err?.body?.errors;
+    if (errors && typeof errors === 'object') {
+        const first = Object.values(errors).flat()[0];
+        if (first) return first;
+    }
+    return err?.body?.detail ?? null;
 }

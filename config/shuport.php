@@ -57,4 +57,22 @@ return [
 
     'recruit_site_encryption_key' => env('RECRUIT_SITE_ENCRYPTION_KEY'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | 体験用ログイン（API-39）
+    |--------------------------------------------------------------------------
+    |
+    | 展示会の開催期間だけ、単一の体験用アカウントでログインできるようにする
+    | （基本設計書 v16 12.9、決定29）。期間と体験用アカウントは環境変数で指定し、
+    | 未設定の間は体験用ログインを使えない（期間外として扱う）。
+    |
+    */
+
+    'demo_login' => [
+        'start_at' => env('DEMO_LOGIN_START_AT'),
+        'end_at' => env('DEMO_LOGIN_END_AT'),
+        'email' => env('DEMO_LOGIN_EMAIL'),
+        'password' => env('DEMO_LOGIN_PASSWORD'),
+    ],
+
 ];

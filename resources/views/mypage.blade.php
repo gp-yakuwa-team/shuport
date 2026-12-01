@@ -9,6 +9,8 @@
          入力欄の id と API の項目名の対応は付録A A.4 で確定する。
          処理は resources/js/screens/mypage.js --}}
     <p id="load-error" hidden>読み込みに失敗しました。時間をおいて再度開いてください。</p>
+    <p>個人名・連絡先は入力しないでください</p>
+    <p id="form-error" hidden></p>
     <form id="profile-form">
         <section>
             <h2>学歴</h2>
@@ -36,6 +38,16 @@
         </section>
         <section>
             <h2>資格</h2>
+            <div>
+                <label>
+                    <input type="radio" name="has-qualifications" id="has-qual-yes" value="yes">
+                    資格あり
+                </label>
+                <label>
+                    <input type="radio" name="has-qualifications" id="has-qual-no" value="no">
+                    資格なし
+                </label>
+            </div>
             <div id="qualifications"></div>
             <button type="button" id="btn-add-qualification">資格を追加</button>
         </section>
@@ -56,6 +68,7 @@
         </section>
         <section>
             <h2>リンク</h2>
+            <p>本名が含まれるURLは登録しないでください</p>
             <div id="links"></div>
             <button type="button" id="btn-add-link">リンクを追加</button>
         </section>

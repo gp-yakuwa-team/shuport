@@ -39,7 +39,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     // 認証の対象外
     Route::post('/line/webhook', LineWebhookController::class)->middleware('line.signature');  // API-12
-    Route::post('/demo/login', [DemoController::class, 'login']);               // API-39
+    Route::post('/demo/login', [DemoController::class, 'login'])
+        ->middleware('throttle:10,1');                                         // API-39
     Route::get('/health', [HealthController::class, 'show']);                   // API-40
 
     Route::middleware('supabase.auth')->group(function () {
