@@ -28,11 +28,11 @@
             </a>
             <nav>
                 <ul class="mt-2 space-y-1 px-4">
-                    <li><a href="{{ route('dashboard') }}" class="{{ trim($__env->yieldContent('page')) === 'dashboard' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">⌘</span>ホーム画面</a></li>
-                    <li><a href="{{ route('mypage') }}" class="{{ trim($__env->yieldContent('page')) === 'mypage' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">♙</span>マイページ</a></li>
+                    <li><a href="{{ route('dashboard') }}" class="{{ trim($__env->yieldContent('page')) === 'dashboard' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">⌘</span>ダッシュボード</a></li>
                     <li><a href="{{ route('companies.index') }}" class="{{ trim($__env->yieldContent('page')) === 'companies' || trim($__env->yieldContent('page')) === 'company-create' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">▦</span>企業一覧</a></li>
                     <li><a href="{{ route('calendar') }}" class="{{ trim($__env->yieldContent('page')) === 'calendar' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">▢</span>カレンダー</a></li>
-                    <li><a href="{{ route('tasks.index') }}" class="{{ trim($__env->yieldContent('page')) === 'tasks' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">☑</span>タスク一覧</a></li>
+                    <li><a href="{{ route('tasks.index') }}" class="{{ trim($__env->yieldContent('page')) === 'tasks' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">☑</span>タスク</a></li>
+                    <li><a href="{{ route('mypage') }}" class="{{ trim($__env->yieldContent('page')) === 'mypage' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">♙</span>マイページ</a></li>
                     <li><a href="{{ route('settings') }}" class="{{ trim($__env->yieldContent('page')) === 'settings' ? 'bg-brand-bg text-brand font-semibold' : 'text-slate-700' }} flex h-11 items-center gap-3 rounded-xl px-3 text-sm"><span class="text-[20px]">⚙</span>設定</a></li>
                 </ul>
             </nav>

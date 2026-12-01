@@ -23,7 +23,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
@@ -270,16 +269,7 @@ class CompanyController extends Controller
             ->get()
             ->keyBy('company_id');
 
-        $esCompanyIds = Schema::hasTable('entry_sheets')
-            ? DB::table('entry_sheets')
-                ->whereIn('company_id', $ids)
-                ->distinct()
-                ->pluck('company_id')
-                ->all()
-            : [];
-        $esCompanyIdSet = array_fill_keys($esCompanyIds, true);
-
-        $data = $companies->map(function (Company $company) use ($researchJobs, $deadlines, $esCompanyIdSet) {
+        $data = $companies->map(function (Company $company) use ($researchJobs, $deadlines) {
             // toArray() で日時を +09:00 の形にする（FormatsDatesForApi。決定20）
             $attrs = $company->toArray();
             $deadline = $deadlines->get($company->id);
@@ -291,7 +281,6 @@ class CompanyController extends Controller
                 'industry' => $company->industry,
                 'selection_status' => $company->selection_status,
                 'research_status' => $researchJobs->get($company->id)?->apiStatus(),
-                'es_exists' => isset($esCompanyIdSet[$company->id]),
                 // 集計の値はモデルの casts が効かないため、FormatsDatesForApi::serializeDate と同じ形（Y-m-d\TH:i:sP）にする
                 'es_deadline_at' => $deadlineAt === null ? null
                     : CarbonImmutable::parse((string) $deadlineAt)->setTimezone('Asia/Tokyo')->format('Y-m-d\TH:i:sP'),
@@ -379,11 +368,43 @@ class CompanyController extends Controller
     /**
      * API-20 選考ステータス変更: ステータスを変え、変更の履歴（selection_status_histories）を残す。
      * ステータスは確定9種のみ。他人の企業・存在しない企業は 404。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
+     * 変更がある場合だけ履歴を作成する（詳細設計書 v7 付録A A.4）。
      */
-    public function updateStatus(Request $request): JsonResponse
+    public function updateStatus(Request $request, string $companyId): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $validated = $request->validate([
+            'selection_status' => ['required', 'string', Rule::in(Company::SELECTION_STATUSES)],
+        ]);
+
+        return DB::transaction(function () use ($request, $companyId, $validated): JsonResponse {
+            $company = Company::query()
+                ->where('user_id', $request->user()->id)
+                ->whereKey($companyId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($company === null) {
+                return ProblemDetails::response(404, '企業が見つかりません', $request);
+            }
+
+            $newStatus = $validated['selection_status'];
+            if ($company->selection_status !== $newStatus) {
+                $previousStatus = $company->selection_status;
+                $company->selection_status = $newStatus;
+                $company->save();
+
+                SelectionStatusHistory::query()->create([
+                    'company_id' => $company->id,
+                    'from_status' => $previousStatus,
+                    'to_status' => $newStatus,
+                ]);
+            }
+
+            return response()->json(['data' => [
+                'company_id' => $company->id,
+                'selection_status' => $company->selection_status,
+            ]]);
+        });
     }
 
     /**

@@ -2,106 +2,80 @@ import { api } from '../lib/api.js';
 import { SELECTION_STATUSES } from '../lib/constants.js';
 import { openCompanyDetail } from './modals/company-detail.js';
 
-// No.5 企業一覧（詳細設計書 第4章）。一覧は API-18、状態の変更は API-20。
+// No.5 企業一覧。取得は API-18、選考ステータスの変更は API-20。
 export default async function init() {
     const tbody = document.getElementById('company-rows');
     const search = document.getElementById('company-search');
-    const industryFilter = document.getElementById('industry-filter');
+    const statusFilter = document.getElementById('status-filter');
     const empty = document.getElementById('company-empty');
-    const modal = document.getElementById('filter-sort-modal');
-    const statusCheckboxes = document.getElementById('status-checkboxes');
-    const sortOrder = document.getElementById('sort-order');
     let companies = [];
-    let selectedStatuses = new Set(SELECTION_STATUSES);
-    let appliedStatuses = new Set(SELECTION_STATUSES);
-    let appliedSort = 'updated-desc';
-
-    const allLabel = document.createElement('label');
-    allLabel.className = 'flex items-center gap-2 text-sm';
-    const allCheckbox = document.createElement('input');
-    allCheckbox.type = 'checkbox';
-    allCheckbox.checked = true;
-    allCheckbox.className = 'h-4 w-4';
-    const allText = document.createTextNode('すべて');
-    const allCount = document.createElement('span');
-    allCount.dataset.allCount = '';
-    allCount.className = 'ml-auto text-xs text-slate-500';
-    allLabel.append(allCheckbox, allText, allCount);
-    statusCheckboxes.append(allLabel);
-
-    SELECTION_STATUSES.forEach((status) => {
-        const label = document.createElement('label');
-        label.className = 'flex items-center gap-2 text-sm';
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.value = status;
-        checkbox.checked = true;
-        checkbox.className = 'h-4 w-4';
-        const text = document.createElement('span');
-        text.textContent = status;
-        const count = document.createElement('span');
-        count.dataset.statusCount = status;
-        count.className = 'ml-auto text-xs text-slate-500';
-        label.append(checkbox, text, count);
-        statusCheckboxes.append(label);
-    });
+    let requestNumber = 0;
+    const initialParams = new URLSearchParams(location.search);
+    const initialSearch = initialParams.get('search') ?? '';
+    const initialStatus = initialParams.get('status') ?? '';
+    search.value = initialSearch.slice(0, 100);
+    if (SELECTION_STATUSES.includes(initialStatus)) statusFilter.value = initialStatus;
 
     function formatDate(value) {
         if (!value) return '—';
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return '—';
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Tokyo',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+        }).formatToParts(date);
+        const part = (type) => parts.find((item) => item.type === type)?.value ?? '';
+
+        return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`;
     }
 
-    function formatResearchStatus(status) {
-        if (status === 'succeeded') return '完了';
-        if (status === 'processing') return '処理中';
-        if (status === 'failed') return '失敗';
-        return '未実行';
+    function deadlineCell(value) {
+        if (!value) return '<span class="text-slate-400">—</span>';
+
+        const deadline = new Date(value);
+        const now = new Date();
+        const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+        const className = deadline < now
+            ? 'text-xs text-slate-400'
+            : deadline <= threeDaysFromNow
+                ? 'text-xs font-bold text-red-600'
+                : 'text-xs text-slate-600';
+
+        return `<span class="${className}">${escapeHtml(formatDate(value))}</span>`;
     }
 
     function render() {
-        const counts = new Map(SELECTION_STATUSES.map((status) => [status, 0]));
-        companies.forEach((company) => {
-            counts.set(company.selection_status, (counts.get(company.selection_status) ?? 0) + 1);
-        });
-        statusCheckboxes.querySelectorAll('[data-status-count]').forEach((count) => {
-            count.textContent = String(counts.get(count.dataset.statusCount) ?? 0);
-        });
-        statusCheckboxes.querySelectorAll('[data-all-count]').forEach((count) => {
-            count.textContent = String(companies.length);
-        });
-
-        let rows = companies.filter((company) => {
-            if (!appliedStatuses.has(company.selection_status)) return false;
-            if (industryFilter.value && company.industry !== industryFilter.value) return false;
-            return true;
-        });
-
-        if (appliedSort === 'updated-asc') rows.sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
-        if (appliedSort === 'name-asc') rows.sort((a, b) => a.company_name.localeCompare(b.company_name, 'ja'));
-        if (appliedSort === 'updated-desc') rows.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
-
         tbody.replaceChildren();
-        rows.forEach((company) => {
+        companies.forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] bg-white text-sm';
             tr.innerHTML = `
                 <td class="px-5 font-bold text-slate-800">
-                    <button type="button" data-detail="${company.id}" class="text-left text-slate-800 hover:text-brand">${escapeHtml(company.company_name)}</button>
+                    <button type="button" data-detail="${escapeHtml(company.id)}" class="text-left text-slate-800 hover:text-brand">${escapeHtml(company.company_name)}</button>
                 </td>
                 <td class="px-3 text-brand-light">${escapeHtml(company.industry)}</td>
                 <td class="px-3">
-                    <span class="text-sm text-slate-700">${escapeHtml(company.selection_status)}</span>
+                    <select class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm" data-status-select="${escapeHtml(company.id)}" aria-label="選考ステータス">
+                        ${SELECTION_STATUSES.map((status) => `<option value="${escapeHtml(status)}"${status === company.selection_status ? ' selected' : ''}>${escapeHtml(status)}</option>`).join('')}
+                    </select>
                 </td>
-                <td class="px-3 text-sm">${escapeHtml(formatResearchStatus(company.research_status))}</td>
-                <td class="px-3 text-xs text-slate-500">${formatDate(company.es_deadline_at)}</td>
-                <td class="px-3 text-sm">${company.es_exists ? 'あり' : 'なし'}</td>
+                <td class="px-3">${deadlineCell(company.es_deadline_at)}</td>
             `;
             tbody.append(tr);
         });
-        empty.hidden = rows.length > 0;
+
+        empty.hidden = companies.length > 0;
+        if (companies.length === 0) {
+            empty.textContent = search.value.trim() || statusFilter.value
+                ? '条件に一致する企業が見つかりません'
+                : '登録されている企業がありません。「企業を追加」から企業を登録してください';
+        }
     }
 
     function escapeHtml(value) {
@@ -111,91 +85,64 @@ export default async function init() {
     }
 
     async function load() {
+        const currentRequest = ++requestNumber;
         const params = new URLSearchParams();
-        if (search.value) params.set('search', search.value);
+        const searchValue = search.value.trim();
+        if (searchValue) params.set('search', searchValue);
+        if (statusFilter.value) params.set('status', statusFilter.value);
 
-        let data;
-        if (appliedStatuses.size === 0) {
-            data = [];
-        } else if (appliedStatuses.size === SELECTION_STATUSES.length) {
-            data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
-        } else {
-            const responses = await Promise.all(
-                [...appliedStatuses].map(async (status) => {
-                    const statusParams = new URLSearchParams(params);
-                    statusParams.set('status', status);
-                    return api(`/api/v1/companies?${statusParams}`);
-                }),
-            );
-            data = responses.flat();
-        }
+        const data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+        if (currentRequest !== requestNumber) return;
 
         companies = data ?? [];
         render();
     }
 
+    function showError(error) {
+        alert(error.message || '企業一覧を読み込めませんでした');
+    }
+
     let searchTimer;
     search.addEventListener('input', () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(load, 250);
+        searchTimer = setTimeout(() => load().catch(showError), 250);
     });
-    industryFilter.addEventListener('change', render);
-    document.getElementById('filter-sort-button').addEventListener('click', () => {
-        selectedStatuses = new Set(appliedStatuses);
-        sortOrder.value = appliedSort;
-        allCheckbox.checked = selectedStatuses.size === SELECTION_STATUSES.length;
-        statusCheckboxes.querySelectorAll('input[value]').forEach((checkbox) => {
-            checkbox.checked = selectedStatuses.has(checkbox.value);
-        });
-        modal.hidden = false;
-        modal.querySelector('[data-filter-close]')?.focus();
-    });
-    modal.querySelectorAll('[data-filter-close]').forEach((button) =>
-        button.addEventListener('click', () => {
-            modal.hidden = true;
-        }),
-    );
-    modal.addEventListener('click', (event) => {
-        if (event.target === modal) modal.hidden = true;
-    });
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !modal.hidden) modal.hidden = true;
-    });
-    statusCheckboxes.addEventListener('change', (e) => {
-        if (!e.target.matches('input')) return;
-        if (e.target === allCheckbox) {
-            if (e.target.checked) selectedStatuses = new Set(SELECTION_STATUSES);
-            else selectedStatuses.clear();
-            statusCheckboxes.querySelectorAll('input[value]').forEach((checkbox) => {
-                checkbox.checked = e.target.checked;
+    statusFilter.addEventListener('change', () => load().catch(showError));
+
+    tbody.addEventListener('change', async (event) => {
+        const select = event.target.closest('[data-status-select]');
+        if (!select) return;
+
+        const company = companies.find((item) => item.id === select.dataset.statusSelect);
+        if (!company || company.selection_status === select.value) return;
+
+        const previousStatus = company.selection_status;
+        select.disabled = true;
+        try {
+            const response = await api(`/api/v1/companies/${encodeURIComponent(company.id)}/status`, {
+                method: 'PATCH',
+                body: { selection_status: select.value },
             });
+            company.selection_status = response.selection_status;
+        } catch (error) {
+            select.value = previousStatus;
+            showError(error);
             return;
+        } finally {
+            select.disabled = false;
         }
-        if (e.target.checked) selectedStatuses.add(e.target.value);
-        else selectedStatuses.delete(e.target.value);
-        allCheckbox.checked = selectedStatuses.size === SELECTION_STATUSES.length;
+
+        try {
+            await load();
+        } catch (error) {
+            showError(error);
+        }
     });
-    document.getElementById('filter-apply').addEventListener('click', async () => {
-        appliedStatuses = new Set(selectedStatuses);
-        appliedSort = sortOrder.value;
-        modal.hidden = true;
-        await load();
+
+    tbody.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-detail]');
+        if (button) openCompanyDetail(button.dataset.detail);
     });
-    document.getElementById('filter-reset').addEventListener('click', async () => {
-        selectedStatuses = new Set(SELECTION_STATUSES);
-        appliedStatuses = new Set(SELECTION_STATUSES);
-        industryFilter.value = '';
-        sortOrder.value = 'updated-desc';
-        appliedSort = 'updated-desc';
-        allCheckbox.checked = true;
-        statusCheckboxes.querySelectorAll('input[value]').forEach((checkbox) => {
-            checkbox.checked = true;
-        });
-        await load();
-    });
-    tbody.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-detail]');
-        if (btn) openCompanyDetail(btn.dataset.detail);
-    });
+
     await load();
 }
