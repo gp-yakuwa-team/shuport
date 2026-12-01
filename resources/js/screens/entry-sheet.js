@@ -289,7 +289,7 @@ export default async function init() {
 
         let companies;
         try {
-            companies = await api('/api/v1/companies');
+            companies = await fetchInitial('/api/v1/companies');
         } catch {
             showMessage('企業の一覧を取得できませんでした。再読み込みしてください');
             return;
@@ -318,12 +318,32 @@ export default async function init() {
         });
     }
 
-    async function fetchProfile() {
-        try {
-            return await api('/api/v1/profile');
-        } catch {
-            return null;
+    // Blade 側で先行取得が始まっていれば、その結果を使う（往復の重なり待ちを無くす）。
+    // 先行取得が無い・失敗した場合は、通常どおり API を呼ぶ。
+    async function fetchInitial(url) {
+        const pre = window.__esPrefetch;
+        if (pre && pre[url]) {
+            const pending = pre[url];
+            delete pre[url];
+            const result = await pending;
+            if (result && result.ok) return result.data;
         }
+        return api(url);
+    }
+
+    // プロフィールはこの画面にいる間は変わらないため、1回だけ取って使い回す
+    let profilePromise = null;
+    function fetchProfile() {
+        if (!profilePromise) {
+            profilePromise = (async () => {
+                try {
+                    return await fetchInitial('/api/v1/profile');
+                } catch {
+                    return null;
+                }
+            })();
+        }
+        return profilePromise;
     }
 
     function validateInputs() {
@@ -381,7 +401,7 @@ export default async function init() {
     }
 
     async function load() {
-        const data = await api(`/api/v1/entry-sheets/${id}`);
+        const data = await fetchInitial(`/api/v1/entry-sheets/${id}`);
         state.companyName = data?.company_name ?? '';
         document.getElementById('es-company').textContent = state.companyName;
         document.getElementById('es-industry').textContent = data?.industry ?? '';
@@ -567,10 +587,10 @@ export default async function init() {
             message.hidden = false;
         }
         // プロフィールと企業情報は並行して取り、揃ってから一度に表示する
-        const profilePromise = fetchProfile();
+        const profileRequest = fetchProfile();
         if (companyId) {
-            const companyPromise = api(`/api/v1/companies/${companyId}`).catch(() => null);
-            const [profile, company] = await Promise.all([profilePromise, companyPromise]);
+            const companyPromise = fetchInitial(`/api/v1/companies/${companyId}`).catch(() => null);
+            const [profile, company] = await Promise.all([profileRequest, companyPromise]);
             state.questions = buildInitialQuestions(profile);
             if (company) {
                 state.companyName = company?.name ?? company?.company_name ?? '';
@@ -578,7 +598,7 @@ export default async function init() {
                 document.getElementById('es-industry').textContent = company?.industry ?? '';
             }
         } else {
-            const profile = await profilePromise;
+            const profile = await profileRequest;
             state.questions = buildInitialQuestions(profile);
             // サイドバーの「ES作成」から企業未定で開いたときは、企業を選ぶ欄を出す
             await setupCompanyPicker();
