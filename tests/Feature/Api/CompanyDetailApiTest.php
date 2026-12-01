@@ -468,4 +468,55 @@ class CompanyDetailApiTest extends TestCase
         $this->assertStringNotContainsString('回答の本文です', $body);
         $this->assertStringNotContainsString('AIの初案です', $body);
     }
+
+    public function test_update_status_changes_company_and_records_history(): void
+    {
+        $company = $this->makeCompany($this->userId);
+
+        $response = $this->patchJson("/api/v1/companies/{$company->id}/status", [
+            'selection_status' => 'エントリー済み',
+        ], $this->headers($this->userId));
+
+        $response->assertOk()->assertExactJson(['data' => [
+            'company_id' => $company->id,
+            'selection_status' => 'エントリー済み',
+        ]]);
+        $this->assertDatabaseHas('companies', [
+            'id' => $company->id,
+            'selection_status' => 'エントリー済み',
+        ]);
+        $this->assertDatabaseHas('selection_status_histories', [
+            'company_id' => $company->id,
+            'from_status' => '検討中',
+            'to_status' => 'エントリー済み',
+        ]);
+    }
+
+    public function test_update_status_does_not_add_history_for_unchanged_status(): void
+    {
+        $company = $this->makeCompany($this->userId);
+
+        $response = $this->patchJson("/api/v1/companies/{$company->id}/status", [
+            'selection_status' => '検討中',
+        ], $this->headers($this->userId));
+
+        $response->assertOk()->assertJsonPath('data.selection_status', '検討中');
+        $this->assertDatabaseCount('selection_status_histories', 0);
+    }
+
+    public function test_update_status_rejects_invalid_status_and_other_users_company(): void
+    {
+        $company = $this->makeCompany($this->userId);
+        $otherCompany = $this->makeCompany($this->otherUserId);
+
+        $invalid = $this->patchJson("/api/v1/companies/{$company->id}/status", [
+            'selection_status' => '面接中',
+        ], $this->headers($this->userId));
+        $invalid->assertUnprocessable();
+
+        $notFound = $this->patchJson("/api/v1/companies/{$otherCompany->id}/status", [
+            'selection_status' => '内定',
+        ], $this->headers($this->userId));
+        $notFound->assertNotFound();
+    }
 }
