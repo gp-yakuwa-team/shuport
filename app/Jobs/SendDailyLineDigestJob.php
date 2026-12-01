@@ -43,6 +43,6 @@ class SendDailyLineDigestJob implements ShouldQueue
      */
     private static function sentKey(string $lineUserId, string $date): string
     {
-        return 'line-digest:sent:'.hash('sha256', $lineUserId).':'.$date;
+        return 'line:digest:'.hash('sha256', $lineUserId).':'.$date;
     }
 }

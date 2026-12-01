@@ -13,6 +13,15 @@ class UserProfile extends Model
 {
     use FormatsDatesForApi;
 
+    /** @var list<string> */
+    public const LINK_KINDS = [
+        'GitHub',
+        'ポートフォリオ',
+        'Qiita',
+        'X',
+        'その他',
+    ];
+
     protected $primaryKey = 'user_id';
 
     public $incrementing = false;
