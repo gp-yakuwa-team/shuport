@@ -566,18 +566,20 @@ export default async function init() {
             message.textContent = notice;
             message.hidden = false;
         }
-        const profile = await fetchProfile();
-        state.questions = buildInitialQuestions(profile);
+        // プロフィールと企業情報は並行して取り、揃ってから一度に表示する
+        const profilePromise = fetchProfile();
         if (companyId) {
-            try {
-                const company = await api(`/api/v1/companies/${companyId}`);
+            const companyPromise = api(`/api/v1/companies/${companyId}`).catch(() => null);
+            const [profile, company] = await Promise.all([profilePromise, companyPromise]);
+            state.questions = buildInitialQuestions(profile);
+            if (company) {
                 state.companyName = company?.name ?? company?.company_name ?? '';
                 document.getElementById('es-company').textContent = state.companyName;
                 document.getElementById('es-industry').textContent = company?.industry ?? '';
-            } catch {
-                // 企業名が出なくても作成は続けられる
             }
         } else {
+            const profile = await profilePromise;
+            state.questions = buildInitialQuestions(profile);
             // サイドバーの「ES作成」から企業未定で開いたときは、企業を選ぶ欄を出す
             await setupCompanyPicker();
         }
