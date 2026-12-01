@@ -55,6 +55,7 @@ export default async function init() {
     // ダッシュボードから来たときは、その日を含む表示にする
     let cursor = params.get('date') || todayJst();
     let events = [];
+    let loaded = false;
 
     const grid = document.getElementById('calendar-grid');
     const list = document.getElementById('event-list');
@@ -75,11 +76,17 @@ export default async function init() {
 
     async function load() {
         const { start, end } = range();
+        // 再取得中は表示済みの内容を薄くして保ち、揃ってから一度に切り替える
+        grid.classList.add('is-loading-fade');
+        list.classList.add('is-loading-fade');
         try {
             events = await api(`/api/v1/events?start=${start}&end=${end}`);
         } catch {
             events = [];
         }
+        loaded = true;
+        grid.classList.remove('is-loading-fade');
+        list.classList.remove('is-loading-fade');
         render();
     }
 
@@ -138,6 +145,15 @@ export default async function init() {
 
     function renderList(start, end) {
         list.replaceChildren();
+        if (!loaded) {
+            // 初回取得が終わるまでは仮表示（骨組み）を出す。「予定はありません」とは出さない
+            for (let i = 0; i < 3; i += 1) {
+                const row = el('li', null, { class: 'py-2.5' });
+                row.append(el('div', null, { class: 'skeleton-bar h-4 w-2/3' }));
+                list.append(row);
+            }
+            return;
+        }
         const inRange = events.filter((e) => {
             const day = e.start_at.slice(0, 10);
             return day >= start && day <= end;
@@ -212,5 +228,7 @@ export default async function init() {
         }
     }
 
+    // 日付と枠はデータが無くても決まるので、先に描いてから予定を取りに行く
+    render();
     await load();
 }
