@@ -51,4 +51,53 @@
             <button id="btn-add-question" type="button" class="mt-5 w-full rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-bold text-slate-500 transition hover:border-brand hover:text-brand disabled:opacity-40">設問を追加</button>
         </div>
     </div>
+
+    {{-- 最初のデータ取得を、画面の JS が読み込まれる前から始める（往復の重なり待ちを無くす）。
+         失敗した場合は画面側が通常どおり取り直す。利用者データは埋め込まない（決定13） --}}
+    <script>
+        (function () {
+            try {
+                var token = null;
+                for (var i = 0; i < localStorage.length; i++) {
+                    var key = localStorage.key(i);
+                    if (key && /^sb-.*-auth-token$/.test(key)) {
+                        var session = JSON.parse(localStorage.getItem(key) || 'null');
+                        if (session && session.access_token) {
+                            token = session.access_token;
+                            break;
+                        }
+                    }
+                }
+                if (!token) return;
+                var headers = { Accept: 'application/json', Authorization: 'Bearer ' + token };
+                var start = function (url) {
+                    return fetch(url, { headers: headers })
+                        .then(function (res) {
+                            if (!res.ok) return { ok: false };
+                            return res.json().then(function (json) {
+                                return { ok: true, data: (json && json.data) || json };
+                            });
+                        })
+                        .catch(function () {
+                            return { ok: false };
+                        });
+                };
+                var prefetch = {};
+                var parts = location.pathname.split('/').filter(Boolean);
+                var id = parts[parts.length - 1];
+                if (id && id !== 'new') {
+                    var esUrl = '/api/v1/entry-sheets/' + id;
+                    prefetch[esUrl] = start(esUrl);
+                } else {
+                    prefetch['/api/v1/profile'] = start('/api/v1/profile');
+                    var companyId = new URLSearchParams(location.search).get('company_id');
+                    var companyUrl = companyId ? '/api/v1/companies/' + companyId : '/api/v1/companies';
+                    prefetch[companyUrl] = start(companyUrl);
+                }
+                window.__esPrefetch = prefetch;
+            } catch (e) {
+                // 先行取得できない環境では、画面側の通常取得に任せる
+            }
+        })();
+    </script>
 @endsection
