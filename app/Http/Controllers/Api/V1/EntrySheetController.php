@@ -244,7 +244,10 @@ class EntrySheetController extends Controller
     private function startGeneration(User $user, Company $company, EntrySheet $entrySheet): AiJob
     {
         AiUsageGate::record($user->id, (string) config('ai.gemini.model'), 'ES生成');
-        $job = AiJobBase::createRecord('ES生成', $company->id, $entrySheet->id);
+        // ai_jobs の行形状（DB定義書 v7 のチェック制約）: ES生成の行は company_id を
+        // 持たず、entry_sheet_id のみで作る（企業は ES 経由で辿る）。company_id を入れると
+        // 本番 DB のチェック違反で 500 になる（2026-12-01 本番検証で発見）。
+        $job = AiJobBase::createRecord('ES生成', null, $entrySheet->id);
         GenerateEsDraftJob::dispatch($job->id);
 
         return $job;
