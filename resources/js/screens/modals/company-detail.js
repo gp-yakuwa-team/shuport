@@ -285,8 +285,10 @@ function wire() {
         stopPolling();
         modal.hidden = true;
     });
-    el('m1-btn-create-es').addEventListener('click', () => {
-        location.href = `/entry-sheets/new?company_id=${companyId}`;
+    // 「ES編集」は ES閲覧タブへ移る（2026-12-01 の決定変更）。
+    // 新規作成の入口はサイドバーの「ES作成」に移った。
+    el('m1-btn-edit-es').addEventListener('click', () => {
+        switchTab('es');
     });
 
     el('m1-btn-research').addEventListener('click', async (e) => {

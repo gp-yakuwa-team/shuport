@@ -14,7 +14,7 @@
                 <p class="mt-1 text-sm text-slate-600">選考ステータス：<span id="m1-status-text"></span></p>
             </div>
             <div class="flex shrink-0 gap-2">
-                <button id="m1-btn-create-es" type="button" class="rounded-lg bg-navy px-4 py-2 text-white">ESを作成する</button>
+                <button id="m1-btn-edit-es" type="button" class="rounded-lg bg-navy px-4 py-2 text-white">ES編集</button>
                 <button type="button" data-close class="rounded-lg border border-slate-300 px-4 py-2">閉じる</button>
             </div>
         </div>
