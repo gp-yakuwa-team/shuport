@@ -2,10 +2,11 @@
      登録 API-29、変更 API-30、削除 API-31。処理は resources/js/screens/modals/event-form.js --}}
 <div id="modal-event-form" hidden>
     <h2>予定</h2>
+    <p id="event-form-error" hidden></p>
     <form id="event-form">
         <div>
             <label for="event-title">タイトル</label>
-            <input id="event-title" name="title" type="text" required>
+            <input id="event-title" name="title" type="text" maxlength="50" required>
         </div>
         <div>
             <label for="event-type">種別</label>
@@ -30,7 +31,7 @@
         </div>
         <div>
             <label for="event-memo">メモ（任意）</label>
-            <textarea id="event-memo" name="memo" rows="3"></textarea>
+            <textarea id="event-memo" name="memo" rows="3" maxlength="1000"></textarea>
         </div>
         <button type="submit">保存する</button>
         <button id="event-delete" type="button" hidden>削除する</button>
