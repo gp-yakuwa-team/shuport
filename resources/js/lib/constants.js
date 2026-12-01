@@ -5,6 +5,10 @@
 // （仮）規約の本文が確定したら、版と本文をあわせて直す（2026-11-30 確認）。
 export const TERMS_VERSION = 'v1';
 
+// 企業追加（No.6）で「登録してESを作成」したが企業研究を始めなかったとき、
+// ES作成（No.7）を開いてから理由を表示するために、案内の文言を渡す sessionStorage のキー（v0.2 3.4）
+export const COMPANY_CREATE_NOTICE_KEY = 'shuport:company-create-notice';
+
 // 業界（17区分。companies.industry のチェック制約）
 export const INDUSTRIES = [
     'メーカー（機械・電機・自動車）',

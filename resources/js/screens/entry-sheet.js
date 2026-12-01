@@ -1,4 +1,5 @@
 import { api, apiFile } from '../lib/api.js';
+import { COMPANY_CREATE_NOTICE_KEY } from '../lib/constants.js';
 
 // No.7 ES作成・編集（画面詳細設計書「企業追加・ES作成・帳票」v0.2 第4章）。
 // 新規（/entry-sheets/new?company_id=…）は API-08 で作成と生成開始を1回で行う。
@@ -513,6 +514,18 @@ export default async function init() {
         // 新規は保存・PDF を押せない（v0.2 4.6）。最初の設問を入れて表示する
         if (btnSave) btnSave.disabled = true;
         if (btnPdf) btnPdf.disabled = true;
+        // No.6 の「登録してESを作成」で、企業研究の上限のため研究を始めなかったときの案内（v0.2 3.4）
+        let notice = null;
+        try {
+            notice = sessionStorage.getItem(COMPANY_CREATE_NOTICE_KEY);
+            sessionStorage.removeItem(COMPANY_CREATE_NOTICE_KEY);
+        } catch {
+            // 読めない環境では案内を出さない
+        }
+        if (notice) {
+            message.textContent = notice;
+            message.hidden = false;
+        }
         const profile = await fetchProfile();
         state.questions = buildInitialQuestions(profile);
         if (companyId) {
