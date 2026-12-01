@@ -29,3 +29,11 @@ Schedule::job(new CleanupExpiredDataJob)
 Schedule::job(new PurgeExpiredDataJob)
     ->everyMinute()
     ->timezone('Asia/Tokyo');
+
+// 体験用データの初期化（CR-05（仮））: 体験用ログインの期間中、毎日 3:30（JST）。
+// 期間の判定と失敗時の記録はコマンド側で行う。
+Schedule::command('shuport:reset-demo-data')
+    ->dailyAt('03:30')
+    ->timezone('Asia/Tokyo')
+    ->withoutOverlapping(30)
+    ->runInBackground();
