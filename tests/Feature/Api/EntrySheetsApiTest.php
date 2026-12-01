@@ -163,6 +163,12 @@ class EntrySheetsApiTest extends TestCase
         $this->assertDatabaseHas('es_answers', ['item_type' => '自己PR']);
         $this->assertDatabaseHas('ai_jobs', ['job_type' => 'ES生成', 'status' => '未処理']);
         $this->assertDatabaseHas('ai_jobs', ['job_type' => '企業研究', 'status' => '未処理']);
+        // ES生成の ai_jobs 行は company_id を持たない（DB定義書 v7 の行形状チェック。
+        // テスト用 DB には制約が無いため、ここで明示的に確認する）
+        $generationJob = AiJob::query()->where('job_type', 'ES生成')->first();
+        $this->assertNotNull($generationJob);
+        $this->assertNull($generationJob->company_id);
+        $this->assertSame($response->json('data.entry_sheet_id'), $generationJob->entry_sheet_id);
         $this->assertDatabaseHas('ai_usage_logs', ['purpose' => 'ES生成']);
     }
 
