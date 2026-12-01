@@ -129,11 +129,19 @@ class EntrySheetController extends Controller
     /**
      * API-24 ES取得: ES作成・編集画面（No.7）の内容を返す（企業名・業界、ES名、設問、回答、AIの初案）。
      * 他人の ES・存在しない ES は 404。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
      */
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, string $entrySheetId): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $entrySheet = EntrySheet::query()
+            ->whereHas('company', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->with(['company', 'answers'])
+            ->find($entrySheetId);
+
+        if ($entrySheet === null) {
+            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        }
+
+        return response()->json(['data' => $this->toApiArray($entrySheet)]);
     }
 
     /**
@@ -155,6 +163,41 @@ class EntrySheetController extends Controller
     public function pdf(Request $request): JsonResponse
     {
         return ProblemDetails::response(501, '未実装です', $request);
+    }
+
+    /**
+     * API-24・API-25 の data の形に整える。
+     *
+     * @return array<string, mixed>
+     */
+    private function toApiArray(EntrySheet $entrySheet): array
+    {
+        $entrySheet->loadMissing(['company', 'answers']);
+
+        return [
+            'id' => $entrySheet->id,
+            'company_id' => $entrySheet->company_id,
+            'company_name' => $entrySheet->company->company_name,
+            'industry' => $entrySheet->company->industry,
+            'title' => $entrySheet->title,
+            'questions' => $entrySheet->answers
+                ->sortBy('sort_order')
+                ->values()
+                ->map(function (EsAnswer $answer): array {
+                    $type = array_search($answer->item_type, EsAnswer::ITEM_TYPES, true);
+
+                    return [
+                        'id' => $answer->id,
+                        'type' => $type === false ? 'free' : $type,
+                        'question_text' => $answer->question,
+                        'answer' => $answer->answer === '' ? null : $answer->answer,
+                        'ai_draft' => $answer->ai_draft === '' ? null : $answer->ai_draft,
+                        'max_chars' => (int) $answer->max_chars,
+                        'order' => (int) $answer->sort_order,
+                    ];
+                })
+                ->all(),
+        ];
     }
 
     /**
