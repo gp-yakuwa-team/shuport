@@ -350,8 +350,9 @@ class CompanyDetailApiTest extends TestCase
 
         $detail->assertJsonPath('data.research_status', 'failed');
         $jobShow->assertJsonPath('data.status', 'failed');
-        // 読むだけで、行は書き換えない
-        $this->assertDatabaseHas('ai_jobs', ['id' => $job->id, 'status' => '未処理', 'finished_at' => null]);
+        // 詳細設計書 v7：読むときに、行の状態も「失敗」へ更新する
+        $this->assertDatabaseHas('ai_jobs', ['id' => $job->id, 'status' => '失敗']);
+        $this->assertNotNull(AiJob::find($job->id)->finished_at);
     }
 
     public function test_research_status_uses_latest_research_job_only(): void

@@ -51,9 +51,9 @@ class AiJob extends Model
     }
 
     /**
-     * API で返す状態（API-11・API-19 で共通。詳細設計書 v5 第5章）。
-     * 「未処理」「生成中」のまま作成から5分を過ぎたものは failed として返す。
-     * 読むだけで、行の状態は書き換えない。
+     * API で返す状態（API-11・API-19 で共通。詳細設計書 v7 第5章）。
+     * 「未処理」「生成中」のまま作成から5分を過ぎたものは、行の状態を
+     * 「失敗」に更新してから failed として返す（詳細設計書 v7 の書き方に合わせた）。
      */
     public function apiStatus(): string
     {
@@ -62,6 +62,8 @@ class AiJob extends Model
         if (in_array($status, ['queued', 'processing'], true)
             && $this->created_at !== null
             && Carbon::parse($this->created_at)->lt(now()->subMinutes(5))) {
+            $this->update(['status' => '失敗', 'finished_at' => now()]);
+
             return 'failed';
         }
 

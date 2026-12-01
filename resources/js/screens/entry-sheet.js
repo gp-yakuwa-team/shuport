@@ -85,7 +85,7 @@ const countPoints = (text) => [...(text ?? '')].length;
 export default async function init() {
     const id = location.pathname.split('/').pop();
     const isNew = id === 'new';
-    const companyId = new URLSearchParams(location.search).get('company_id');
+    let companyId = new URLSearchParams(location.search).get('company_id');
     const titleInput = document.getElementById('es-title');
     const titleError = document.getElementById('es-title-error');
     const message = document.getElementById('form-message');
@@ -276,6 +276,46 @@ export default async function init() {
             list.append(card);
         });
         refreshSaveAvailability();
+    }
+
+    // 企業未定で開いたときの企業選択（サイドバー「ES作成」からの入口）。
+    // 企業を選ぶまで AI生成は押せない。企業が0件なら企業追加への案内を出す。
+    async function setupCompanyPicker() {
+        const picker = document.getElementById('es-company-picker');
+        const select = document.getElementById('es-company-select');
+        if (!picker || !select) return;
+        picker.hidden = false;
+        if (btnGenerate) btnGenerate.disabled = true;
+
+        let companies;
+        try {
+            companies = await api('/api/v1/companies');
+        } catch {
+            showMessage('企業の一覧を取得できませんでした。再読み込みしてください');
+            return;
+        }
+        const list = Array.isArray(companies) ? companies : [];
+        if (list.length === 0) {
+            select.hidden = true;
+            const empty = document.getElementById('es-company-empty');
+            if (empty) empty.hidden = false;
+            return;
+        }
+        list.forEach((c) => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.company_name ?? '';
+            opt.dataset.industry = c.industry ?? '';
+            select.append(opt);
+        });
+        select.addEventListener('change', () => {
+            companyId = select.value || null;
+            const opt = select.selectedOptions[0];
+            state.companyName = companyId ? (opt?.textContent ?? '') : '';
+            document.getElementById('es-company').textContent = state.companyName;
+            document.getElementById('es-industry').textContent = companyId ? (opt?.dataset.industry ?? '') : '';
+            if (btnGenerate) btnGenerate.disabled = !companyId;
+        });
     }
 
     async function fetchProfile() {
@@ -537,6 +577,9 @@ export default async function init() {
             } catch {
                 // 企業名が出なくても作成は続けられる
             }
+        } else {
+            // サイドバーの「ES作成」から企業未定で開いたときは、企業を選ぶ欄を出す
+            await setupCompanyPicker();
         }
         renderQuestions();
         return;

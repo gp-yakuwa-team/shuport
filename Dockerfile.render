@@ -39,4 +39,7 @@ EXPOSE 80
 # 実テーブルが一致していないため、起動時 migrate が既存テーブルへの
 # CREATE TABLE で失敗し、Web サーバーが起動できなかった（2026-11-19 確認）。
 # スキーマの変更は、デプロイとは分けて意図的に適用すること。
-CMD apache2-foreground
+# 起動はスクリプト方式：Web とキューワーカー、スケジューラを並行起動する。
+COPY docker/start-production.sh /usr/local/bin/start-production.sh
+RUN chmod +x /usr/local/bin/start-production.sh
+CMD ["/usr/local/bin/start-production.sh"]

@@ -10,6 +10,15 @@
              取得 API-24、保存 API-25、AI生成 API-08・API-13、状態 API-11、
              PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js --}}
         <p class="mt-2 text-sm text-slate-500">企業：<span id="es-company" class="font-bold text-slate-700"></span>（<span id="es-industry"></span>）</p>
+        {{-- サイドバーの「ES作成」から企業未定で開いたときだけ、企業を選ぶ欄を出す
+             （2026-12-01 の決定変更）。企業が決まっている入口では表示しない。 --}}
+        <div id="es-company-picker" class="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5" hidden>
+            <label for="es-company-select" class="mb-2 block text-xs font-bold text-slate-600">企業を選んでください</label>
+            <select id="es-company-select" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
+                <option value="">選択してください</option>
+            </select>
+            <p id="es-company-empty" class="mt-2 text-sm text-slate-500" hidden>企業がまだ登録されていません。先に<a href="{{ route('companies.create') }}" class="font-bold text-brand underline">企業追加</a>で登録してください。</p>
+        </div>
         <div class="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5">
             <label for="es-title" class="mb-2 block text-xs font-bold text-slate-600">ES の名前</label>
             <input id="es-title" type="text" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
