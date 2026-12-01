@@ -35,7 +35,18 @@
             <p id="progress-text" class="text-sm font-bold text-navy">AI生成を受け付けました</p>
             <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">研究を待たずに進める</button>
         </div>
-        <div id="question-list"></div>
+        <div id="question-list">
+            {{-- 読み込み中の仮表示（骨組み）。設問が描かれた時点で JS が置き換える --}}
+            <div aria-hidden="true">
+                @for ($i = 0; $i < 2; $i++)
+                    <div class="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5">
+                        <div class="skeleton-bar h-6 w-24 !rounded-full"></div>
+                        <div class="skeleton-bar mt-4 h-10 w-full"></div>
+                        <div class="skeleton-bar mt-3 h-24 w-full"></div>
+                    </div>
+                @endfor
+            </div>
+        </div>
         <div>
             <button id="btn-add-question" type="button" class="mt-5 w-full rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-bold text-slate-500 transition hover:border-brand hover:text-brand disabled:opacity-40">設問を追加</button>
         </div>
