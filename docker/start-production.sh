@@ -15,6 +15,8 @@ cd /var/www/html || exit 1
 echo "[startup] php artisan optimize を実行します"
 su -s /bin/bash www-data -c "php artisan optimize" 2>&1 | tee -a storage/logs/optimize.log || true
 echo "[startup] php artisan optimize が終わりました"
+# OPcache が読み込まれているかも Render の Logs で確定できるよう、モジュール一覧の該当行も出す
+echo "[startup] OPcache module: $(php -m | grep -i opcache || echo 'not loaded')"
 
 # キューワーカー（AI ジョブ・LINE 処理などの実行役）。
 # ジョブごとの制限時間は各ジョブの $timeout（最長40秒）が正で、
