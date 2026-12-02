@@ -5,7 +5,11 @@ RUN apt-get update && apt-get install -y \
     libzip-dev \
     unzip \
     git \
-    && docker-php-ext-install pdo_pgsql zip bcmath
+    && docker-php-ext-install pdo_pgsql zip bcmath opcache
+
+# OPcache の本番用設定（コードの読み直しをなくし、API の応答を速くする）
+COPY docker/php-opcache.ini /usr/local/etc/php/conf.d/php-opcache.ini
+RUN mkdir -p /tmp/php-opcache && chown www-data:www-data /tmp/php-opcache
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
