@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\EntrySheet;
 use App\Support\Supabase\JwtVerifier;
@@ -170,6 +171,10 @@ class EntrySheetsApiTest extends TestCase
         $this->assertNull($generationJob->company_id);
         $this->assertSame($response->json('data.entry_sheet_id'), $generationJob->entry_sheet_id);
         $this->assertDatabaseHas('ai_usage_logs', ['purpose' => 'ES生成']);
+
+        // 企業研究のジョブには企業の ID と ai_jobs の行の ID を、それぞれの引数に渡す
+        Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $this->companyId
+            && $job->aiJobId === $response->json('data.research_job_id'));
     }
 
     public function test_store_for_other_users_company_is_404(): void

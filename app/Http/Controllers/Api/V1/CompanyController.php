@@ -583,7 +583,7 @@ class CompanyController extends Controller
     {
         AiUsageGate::record($userId, (string) config('ai.gemini.model'), '企業研究');
         $job = AiJobBase::createRecord('企業研究', $companyId);
-        ResearchCompanyJob::dispatch($job->id);
+        ResearchCompanyJob::dispatch($companyId, $job->id);
 
         return $job;
     }
