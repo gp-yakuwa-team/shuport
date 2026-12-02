@@ -1,4 +1,5 @@
 import { requireSession, startInactivityWatch } from './lib/session.js';
+import { setupNav } from './lib/nav.js';
 
 // 画面ごとの処理の入口。レイアウトの body[data-page] で振り分ける。
 const PROTECTED = [
@@ -35,6 +36,7 @@ if (page && pages[page]) {
             const session = await requireSession();
             if (!session) return;
             startInactivityWatch();
+            setupNav(session);
         }
         const mod = await pages[page]();
         await mod.default?.();
