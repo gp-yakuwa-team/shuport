@@ -86,7 +86,7 @@ ShuPort は就活支援 Web アプリケーション。ES 作成にかかる時�
 - AI 1つに使う時間：ES生成は Gemini 8秒・Workers AI 7秒、LINE のトーク解析は Gemini 12秒・Workers AI 8秒（仮。決定19）。ジョブの $timeout は、企業研究 40秒・最新トピックス 40秒・ES生成 25秒・LINE のトーク解析 30秒（詳細設計 4.10）
 - LINE：受信した本文と replyToken はテーブルに保存しない。暗号化して cache に120秒だけ置き（キーは line:msg:{uuid}）、ParseLineMessageJob には利用者ID・cache のキー・受信日時だけを渡す。webhookEventId は cache に24時間記録する（決定15）。受け付けるときは、同じイベントの2回目 → AI生成の休止中 → AI生成の上限 の順に確かめる（決定16）。LINE定時通知の停止は app_states のキー line_digest_suspension（決定17）。連携コードのハッシュの鍵は環境変数 LINE_CODE_PEPPER（決定18）。署名を確かめた後は、DB の障害のときも 200 を返し、返信しない（決定30）
 - 体験用ログイン（API-39）は、同一 IP から1分あたり10回まで（仮。決定26）。体験用のデータは DemoDataSeeder で作り、shuport:reset-demo-data を毎日 3:30（JST）にスケジューラから動かす（仮。決定29）
-- 起動するときに migrate・cache:clear・optimize:clear を実行しない。20:00〜20:30（JST）にデプロイとキャッシュの消去をしない（決定9）
+- 起動するときに migrate・cache:clear・optimize:clear を実行しない（キャッシュを作る `php artisan optimize` は起動時に実行する）。20:00〜20:30（JST）にデプロイとキャッシュの消去をしない（決定9）
 
 ### AI への禁止事項
 
