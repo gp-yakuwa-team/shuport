@@ -17,20 +17,6 @@
             今月のLINE通知は上限に達したため停止しています。予定と締切はWeb画面で確認してください
         </div>
 
-        <section id="status-counts" class="mt-5 rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
-            <div class="flex items-center justify-between">
-                <h2 class="text-base font-bold text-slate-800">選考ステータス別の企業数</h2>
-            </div>
-            <div data-dashboard-loading class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
-                @for ($i = 0; $i < 9; $i++)
-                    <div class="h-[72px] rounded-lg border border-slate-200 bg-slate-50 p-3">
-                        <div class="skeleton-bar h-3 w-16"></div>
-                        <div class="skeleton-bar mt-4 h-5 w-10"></div>
-                    </div>
-                @endfor
-            </div>
-        </section>
-
         <div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
             <section id="upcoming-events" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
                 <div class="flex items-center justify-between">
@@ -56,6 +42,20 @@
                 </div>
             </section>
         </div>
+
+        <section id="status-counts" class="mt-5 rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-800">選考ステータス別の企業数</h2>
+            </div>
+            <div data-dashboard-loading class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
+                @for ($i = 0; $i < 9; $i++)
+                    <div class="h-[72px] rounded-lg border border-slate-200 bg-slate-50 p-3">
+                        <div class="skeleton-bar h-3 w-16"></div>
+                        <div class="skeleton-bar mt-4 h-5 w-10"></div>
+                    </div>
+                @endfor
+            </div>
+        </section>
 
         <section id="open-tasks" class="mt-5 min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
             <div class="flex items-center justify-between">

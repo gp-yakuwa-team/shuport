@@ -86,9 +86,9 @@ function renderUpcoming(events) {
     events.forEach((event) => {
         const p = jstParts(event.start_at);
         const item = el('li', null, { class: 'py-2.5' });
-        const link = el('a', null, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'grid grid-cols-[52px_42px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
+        const link = el('a', null, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'grid grid-cols-[64px_42px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
         link.append(
-            el('span', `${p.month}/${p.day}`, { class: 'font-bold text-navy' }),
+            el('span', `${p.month}/${p.day}（${p.weekday}）`, { class: 'font-bold text-navy' }),
             el('span', `${p.hour}:${p.minute}`, { class: 'text-xs text-slate-500' }),
             el('span', event.title, { class: 'truncate font-bold' }),
         );
@@ -105,7 +105,7 @@ function renderDueSoon(items) {
     section.querySelector('[data-dashboard-loading]')?.remove();
     section.setAttribute('aria-busy', 'false');
     if (items.length === 0) {
-        section.append(el('p', '締切が近いものはありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
+        section.append(el('p', '3日以内の締切はありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
         return;
     }
     const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
@@ -114,9 +114,9 @@ function renderDueSoon(items) {
         const kind = item.kind === 'event' ? 'ES締切' : 'タスク';
         const href = item.kind === 'event' ? `/calendar?date=${item.due_at}` : '/tasks';
         const row = el('li', null, { class: 'py-2.5' });
-        const link = el('a', null, { href, class: 'grid grid-cols-[52px_52px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' });
+        const link = el('a', null, { href, class: 'grid grid-cols-[64px_52px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' });
         link.append(
-            el('span', `${d.month}/${d.day}`, { class: 'font-bold' }),
+            el('span', `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
             el('span', kind, { class: 'text-xs font-bold' }),
             el('span', item.title, { class: 'truncate font-bold' }),
         );
@@ -164,7 +164,7 @@ function renderOpenTasks(tasks) {
         const row = el('li', null, { class: 'py-2.5' });
         const link = el('a', null, { href: '/tasks', class: overdue ? 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' : 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
         link.append(
-            el('span', overdue ? '期限切れ' : `${d.month}/${d.day}`, { class: 'font-bold' }),
+            el('span', overdue ? '期限切れ' : `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
             el('span', task.title, { class: 'truncate font-bold' }),
         );
         if (task.company_name) link.append(el('span', task.company_name, { class: 'col-start-2 truncate text-xs text-slate-500' }));
