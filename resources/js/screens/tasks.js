@@ -34,13 +34,24 @@ export default async function init() {
             if (filter === 'open') {
                 tasks = await api('/api/v1/tasks');
             } else {
-                const all = await api('/api/v1/tasks?include_done=true');
+                const all = await api('/api/v1/tasks?include_done=1');
                 tasks = filter === 'done' ? all.filter((t) => t.is_done) : all;
             }
         } catch {
-            tasks = [];
+            renderError();
+            return;
         }
         render(tasks);
+    }
+
+    // 取得に失敗したときは、空の一覧と区別して表示する（詳細設計書 第4章 No.3 の文言）
+    function renderError() {
+        current = [];
+        list.replaceChildren();
+        const item = document.createElement('li');
+        item.className = 'py-6 text-center text-sm text-slate-500';
+        item.textContent = '読み込めませんでした。再読み込みしてください';
+        list.append(item);
     }
 
     function render(tasks) {
