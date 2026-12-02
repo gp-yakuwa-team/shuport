@@ -10,7 +10,11 @@ cd /var/www/html || exit 1
 # キャッシュの「削除」（cache:clear / optimize:clear）は実行しない（決定9）。
 # php artisan optimize（キャッシュの作成）は決定9で使用可とされている。
 # 失敗しても起動は止めない（キャッシュ無しでも動作はする）。
-su -s /bin/bash www-data -c "php artisan optimize" >> storage/logs/optimize.log 2>&1 || true
+# 結果は Render の Logs からも見えるよう、標準出力にも出す（tee でファイルにも残す）。
+# 無料プランではコンテナ内のファイルが見られないため、失敗に気づけるようにする。
+echo "[startup] php artisan optimize を実行します"
+su -s /bin/bash www-data -c "php artisan optimize" 2>&1 | tee -a storage/logs/optimize.log || true
+echo "[startup] php artisan optimize が終わりました"
 
 # キューワーカー（AI ジョブ・LINE 処理などの実行役）。
 # ジョブごとの制限時間は各ジョブの $timeout（最長40秒）が正で、
