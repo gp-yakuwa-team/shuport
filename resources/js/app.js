@@ -1,4 +1,5 @@
 import { requireSession, startInactivityWatch } from './lib/session.js';
+import { supabase } from './lib/supabase.js';
 
 // 画面ごとの処理の入口。レイアウトの body[data-page] で振り分ける。
 const PROTECTED = [
@@ -30,6 +31,14 @@ const pages = {
 const page = document.body?.dataset.page;
 if (page && pages[page]) {
     (async () => {
+        if (page === 'mypage' && !supabase) {
+            const mod = await pages[page]();
+            mod.initializeProfileTabs();
+            mod.initializeEducationRows();
+            mod.initializeQualifications();
+            mod.initializeLinksAndFreeEntries();
+            return;
+        }
         if (PROTECTED.includes(page)) {
             // ログイン後の画面は、セッションが無ければログイン画面へ（3.4 1-3）
             const session = await requireSession();

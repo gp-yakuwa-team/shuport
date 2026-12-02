@@ -1,0 +1,88 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class MypagePageTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+    }
+
+    public function test_mypage_renders_an_initial_education_row(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSeeInOrder(['form="profile-form"', '保存', '</button>'], false);
+        $response->assertDontSee('変更を保存');
+        $response->assertSeeInOrder([
+            '<div id="educations" class="space-y-space-3">',
+            '<div class="education-row relative grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2">',
+            'data-field="school_name"',
+            'data-field="department"',
+            'data-field="enrollment_ym"',
+            'data-field="graduation_ym"',
+            'aria-label="この学歴を削除"',
+        ], false);
+        $response->assertSee('h-6 w-6 items-center justify-center rounded-full', false);
+        $response->assertSee('group-hover:bg-border', false);
+    }
+
+    public function test_month_fields_have_group_labels_for_the_custom_picker(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">入学年月</legend>', false);
+        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>', false);
+        $response->assertSee('<legend class="block">取得年月</legend>', false);
+        $this->assertSame(5, substr_count($response->getContent(), 'type="month"'));
+    }
+
+    public function test_profile_does_not_render_required_markers(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertDontSee('必須');
+        $response->assertDontSee('>*</span>', false);
+        $response->assertDontSee('aria-hidden="true">*</span>', false);
+    }
+
+    public function test_profile_hides_removed_helper_text(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSee('学歴</h2>', false);
+        $response->assertSee('資格</h2>', false);
+        $response->assertDontSee('学歴プロフィール');
+        $response->assertDontSee('大学・学部情報を入力してください');
+        $response->assertDontSee('各1,000字以内');
+        $response->assertDontSee('外部AI未接続');
+        $response->assertDontSee('資格（任意）');
+        $response->assertDontSee('資格名40字以内・取得年月');
+    }
+
+    public function test_mypage_renders_three_initial_qualification_rows(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSee('id="has-qual-no"', false);
+        $response->assertSee('id="btn-add-qualification"', false);
+        $response->assertSee('aria-label="この資格を削除"', false);
+        $response->assertSee('sm:w-64 sm:flex-none', false);
+        $response->assertSee('h-6 w-6 items-center justify-center rounded-full', false);
+        $response->assertSee('group-hover:bg-border', false);
+        $this->assertSame(
+            3,
+            substr_count($response->getContent(), 'class="qualification-row relative flex flex-col items-end gap-space-2 rounded-md bg-bg-page p-space-3 sm:flex-row sm:gap-space-4"'),
+        );
+    }
+}
