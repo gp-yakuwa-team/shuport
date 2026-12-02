@@ -49,8 +49,8 @@ class AppLayoutNavTest extends TestCase
     {
         $response = $this->get('/dashboard');
 
-        // メールアドレスは埋め込まない（画面の処理が入れる）
-        $response->assertSee('<span id="nav-user-email" class="min-w-0 flex-1 truncate text-[13px] text-slate-700"></span>', false);
+        // 利用者のメールアドレスは埋め込まず、固定のサンプルを出しておく（画面の処理が本物に置き換える）
+        $response->assertSee('<span id="nav-user-email" class="min-w-0 flex-1 truncate text-[13px] text-slate-700">user@example.com</span>', false);
         $response->assertSee('id="nav-logout"', false);
         $response->assertSee('aria-label="ログアウト"', false);
     }
