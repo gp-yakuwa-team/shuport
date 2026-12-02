@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\Company;
 use App\Support\Supabase\JwtVerifier;
@@ -131,6 +132,11 @@ class CompaniesCoreApiTest extends TestCase
         $this->assertDatabaseHas('companies', ['company_name' => '株式会社サイボウズ']);
         $this->assertDatabaseHas('ai_jobs', ['job_type' => '企業研究', 'status' => '未処理']);
         $this->assertDatabaseHas('ai_usage_logs', ['purpose' => '企業研究']);
+
+        // ジョブには企業の ID と ai_jobs の行の ID を、それぞれの引数に渡す
+        $companyId = Company::query()->where('company_name', '株式会社サイボウズ')->value('id');
+        Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $companyId
+            && $job->aiJobId === $response->json('data.job_id'));
     }
 
     public function test_store_duplicate_returns_409_with_company_id(): void
