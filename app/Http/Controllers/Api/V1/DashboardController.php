@@ -117,11 +117,15 @@ class DashboardController extends Controller
             ])
             ->values();
 
+        $user = $request->user();
+
         return response()->json(['data' => [
             'upcoming_events' => $upcomingEvents,
             'due_soon' => $dueSoon,
             'selection_status_counts' => $selectionStatusCounts,
             'incomplete_tasks' => $incompleteTasks,
+            'is_demo' => (bool) $user->is_demo,
+            'line_linked' => $user->line_user_id !== null && $user->line_user_id !== '',
             'line_digest_suspended' => LineDigestSuspension::isSuspended(),
         ]]);
     }

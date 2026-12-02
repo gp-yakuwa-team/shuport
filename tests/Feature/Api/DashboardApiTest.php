@@ -123,6 +123,8 @@ class DashboardApiTest extends TestCase
         $response->assertJsonPath('data.upcoming_events', []);
         $response->assertJsonPath('data.due_soon', []);
         $response->assertJsonPath('data.incomplete_tasks', []);
+        $response->assertJsonPath('data.is_demo', false);
+        $response->assertJsonPath('data.line_linked', false);
         $response->assertJsonPath('data.line_digest_suspended', false);
         $this->assertSame(
             ['検討中' => 0, 'エントリー済み' => 0, '書類選考中' => 0, '一次面接' => 0, '二次面接' => 0, '最終面接' => 0, '内定' => 0, 'お見送り' => 0, '辞退' => 0],
