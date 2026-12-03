@@ -18,7 +18,7 @@
     </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body data-page="@yield('page')" class="font-base">
+<body data-page="@yield('page')">
     {{-- 共通レイアウト（基本設計書 v17 4.2）。
          ログイン状態の確認は画面の処理（supabase-js）で行い、未ログインなら
          ログイン画面へ移す（3.4 セキュリティ設計 1-3）。
@@ -27,14 +27,17 @@
          当初の「置かない」から変更。リーダー承諾済み）。 --}}
     @php
         $currentPage = trim($__env->yieldContent('page'));
+        // 共通ナビの項目と並び（基本設計書 v17 4.2）。「企業一覧」「カレンダー」は
+        // v17 の「企業一覧画面」「カレンダー画面」を短くしたもの（2026-12-02。文書の改訂待ち）。
+        // 現在の画面の項目を強調する（No.6 は「企業一覧」、No.7 は「ES作成」。画面詳細設計書 v0.3 第2章）。
         $navItems = [
-            ['route' => 'dashboard', 'label' => 'ホーム画面', 'pages' => ['dashboard'], 'icon' => '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>'],
+            ['route' => 'dashboard', 'label' => 'ダッシュボード', 'pages' => ['dashboard'], 'icon' => '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>'],
             ['route' => 'mypage', 'label' => 'マイページ', 'pages' => ['mypage'], 'icon' => '<circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"></path>'],
-            ['route' => 'companies.index', 'label' => '企業一覧画面', 'pages' => ['companies', 'company-create'], 'icon' => '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"></path><path d="M15 9h4a1 1 0 0 1 1 1v11"></path><path d="M3 21h18"></path><path d="M8 8h3M8 12h3M8 16h3"></path>'],
+            ['route' => 'companies.index', 'label' => '企業一覧', 'pages' => ['companies', 'company-create'], 'icon' => '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"></path><path d="M15 9h4a1 1 0 0 1 1 1v11"></path><path d="M3 21h18"></path><path d="M8 8h3M8 12h3M8 16h3"></path>'],
             ['route' => 'entry-sheets.create', 'label' => 'ES作成', 'pages' => ['entry-sheet'], 'icon' => '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"></path><path d="M14 3v5h5"></path><path d="M9 13h6M9 17h4"></path>'],
-            ['route' => 'calendar', 'label' => 'カレンダー画面', 'pages' => ['calendar'], 'icon' => '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M8 3v4M16 3v4M3 10h18"></path>'],
+            ['route' => 'calendar', 'label' => 'カレンダー', 'pages' => ['calendar'], 'icon' => '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M8 3v4M16 3v4M3 10h18"></path>'],
             ['route' => 'tasks.index', 'label' => 'タスク一覧', 'pages' => ['tasks'], 'icon' => '<rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="m8 12 3 3 5-6"></path>'],
-            ['route' => 'settings', 'label' => '設定', 'pages' => ['settings'], 'icon' => '<path d="M10.2 4.8 L10.4 2.1 L13.6 2.1 L13.8 4.8 L15.8 5.7 L17.9 3.9 L20.1 6.1 L18.3 8.2 L19.2 10.2 L21.9 10.4 L21.9 13.6 L19.2 13.8 L18.3 15.8 L20.1 17.9 L17.9 20.1 L15.8 18.3 L13.8 19.2 L13.6 21.9 L10.4 21.9 L10.2 19.2 L8.2 18.3 L6.1 20.1 L3.9 17.9 L5.7 15.8 L4.8 13.8 L2.1 13.6 L2.1 10.4 L4.8 10.2 L5.7 8.2 L3.9 6.1 L6.1 3.9 Z"></path><circle cx="12" cy="12" r="3"></circle>'],
+            ['route' => 'settings', 'label' => '設定', 'pages' => ['settings'], 'icon' => '<path d="M10.2 4.8 L10.4 2.1 L13.6 2.1 L13.8 4.8 L15.8 5.7 L17.9 3.9 L20.1 6.1 L18.3 8.2 L19.2 10.2 L21.9 10.4 L21.9 13.6 L19.2 13.8 L18.3 15.8 L20.1 17.9 L17.9 20.1 L15.8 18.3 L13.8 19.2 L13.6 21.9 L10.4 21.9 L10.2 19.2 L8.2 18.3 L6.1 20.1 L3.9 17.9 L5.7 15.8 L4.8 13.8 L2.1 13.6 L2.1 10.4 L4.8 10.2 L5.7 8.2 L3.9 6.1 L6.1 3.9 L8.2 5.7 Z"></path><circle cx="12" cy="12" r="3"></circle>'],
         ];
     @endphp
     <div class="min-h-screen bg-slate-100">
