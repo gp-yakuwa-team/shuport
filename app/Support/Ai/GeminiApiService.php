@@ -49,16 +49,21 @@ class GeminiApiService
 
         $model = (string) config('ai.gemini.model');
 
-        $response = Http::withHeaders([
-            'x-goog-api-key' => (string) config('ai.gemini.api_key'),
-        ])->timeout($timeoutSeconds ?? 30)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
-            'contents' => [
-                ['parts' => [['text' => $prompt]]],
-            ],
-            'generationConfig' => [
-                'responseMimeType' => 'application/json',
-            ],
-        ]);
+        // 時間切れなどの接続エラーも AI の失敗として扱い、切り替えの対象にする
+        try {
+            $response = Http::withHeaders([
+                'x-goog-api-key' => (string) config('ai.gemini.api_key'),
+            ])->timeout($timeoutSeconds ?? 30)->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]],
+                ],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                ],
+            ]);
+        } catch (ConnectionException) {
+            throw new AiServiceException('Gemini request could not be completed (connection or timeout).', 0);
+        }
 
         if ($response->failed()) {
             throw new AiServiceException("Gemini request failed with status {$response->status()}.");
