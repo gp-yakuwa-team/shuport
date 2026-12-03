@@ -156,7 +156,7 @@ class ResearchCompanyJob extends AiJobBase
             'company_name' => $masker->mask((string) $company->company_name, $schoolNames),
             'industry' => $masker->mask((string) $company->industry, $schoolNames),
             'job_info_masked' => $jobInfo !== null ? $masker->mask($jobInfo, $schoolNames) : null,
-            // 切り詰めたかどうかを記録する列がないため、false を渡す（SV へ確認中）
+            // 登録で 5,000字を超えるものはエラーになる（切り詰めない）ため、常に false
             'job_info_truncated' => false,
         ];
 

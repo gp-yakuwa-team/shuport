@@ -19,6 +19,10 @@
             </select>
             <p id="es-company-empty" class="mt-2 text-sm text-slate-500" hidden>企業がまだ登録されていません。先に<a href="{{ route('companies.create') }}" class="font-bold text-brand underline">企業追加</a>で登録してください。</p>
         </div>
+        <p id="form-message" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
+        {{-- 企業未定の入口では、企業を選ぶまで ES名と設問を表示しない（画面詳細「企業の選択」）。
+             企業が決まっている入口と編集では、読み込み中も枠を先に表示する --}}
+        <div id="es-form" @if (request()->routeIs('entry-sheets.create') && !request()->query('company_id')) hidden @endif>
         <div class="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5">
             <label for="es-title" class="mb-2 block text-xs font-bold text-slate-600">ES の名前</label>
             <input id="es-title" type="text" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
@@ -30,7 +34,6 @@
                 <button id="btn-excel" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-60">履歴書Excel出力</button>
             </div>
         </div>
-        <p id="form-message" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
         <div id="generate-progress" class="mt-4 rounded-xl border border-brand-light bg-brand-bg px-4 py-3" hidden>
             <p id="progress-text" class="text-sm font-bold text-navy">AI生成を受け付けました</p>
             <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">研究を待たずに進める</button>
@@ -49,6 +52,7 @@
         </div>
         <div>
             <button id="btn-add-question" type="button" class="mt-5 w-full rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-bold text-slate-500 transition hover:border-brand hover:text-brand disabled:opacity-40">設問を追加</button>
+        </div>
         </div>
     </div>
 
