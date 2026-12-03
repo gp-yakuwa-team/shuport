@@ -54,29 +54,35 @@
                     </div>
                     <div id="educations" class="space-y-space-3">
                         <div class="education-row relative grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2">
-                            <label class="block text-caption font-bold text-text-secondary">
-                                学校名
-                                <input type="text" maxlength="50" placeholder="例: 東京未来大学" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="school_name">
-                            </label>
-                            <label class="block text-caption font-bold text-text-secondary">
-                                学部・学科
-                                <input type="text" maxlength="50" placeholder="例: 経済学部 経済学科" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="department">
-                            </label>
+                            <div class="min-w-0">
+                                <label for="mypage-school-name" class="text-caption font-bold text-text-secondary">学校名</label>
+                                <div class="relative mt-space-2">
+                                    <input id="mypage-school-name" type="text" maxlength="50" placeholder="例: 東京未来大学" class="block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface pl-space-3 pr-space-8 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="school_name">
+                                    <button type="button" aria-label="学校名をコピー" data-copy-target="mypage-school-name" class="absolute right-0 top-1/2 flex h-space-8 w-space-8 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                                </div>
+                            </div>
+                            <div class="min-w-0">
+                                <label for="mypage-department" class="text-caption font-bold text-text-secondary">学部・学科</label>
+                                <div class="relative mt-space-2">
+                                    <input id="mypage-department" type="text" maxlength="50" placeholder="例: 経済学部 経済学科" class="block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface pl-space-3 pr-space-8 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="department">
+                                    <button type="button" aria-label="学部・学科をコピー" data-copy-target="mypage-department" class="absolute right-0 top-1/2 flex h-space-8 w-space-8 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                                </div>
+                            </div>
                             <fieldset class="min-w-0">
                                 <legend class="block text-caption font-bold text-text-secondary">入学年月</legend>
-                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
+                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
                             </fieldset>
                             <fieldset class="min-w-0">
                                 <legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>
-                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="graduation_ym">
+                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="graduation_ym">
                             </fieldset>
                             <button type="button" aria-label="この学歴を削除" disabled class="group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                                 <span aria-hidden="true" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border">×</span>
                             </button>
                         </div>
                     </div>
-                    <button id="btn-add-education" type="button" class="mt-space-4 inline-flex min-h-10 items-center rounded-md border border-text-secondary bg-bg-surface px-space-3 text-body font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
-                        学歴を追加
+                    <button id="btn-add-education" type="button" aria-label="学歴を追加" class="mx-auto mt-space-4 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
+                        <span aria-hidden="true">＋</span>
                     </button>
                 </section>
 
@@ -91,12 +97,18 @@
                     </div>
                     <div class="space-y-space-4">
                         <div>
-                            <label for="self-pr" class="text-body font-bold">① 自己PR</label>
-                            <textarea id="self-pr" rows="4" maxlength="1000" placeholder="自分の強みや経験を記入してください（1,000字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                            <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                <label for="self-pr" class="text-body font-bold">① 自己PR</label>
+                                <button type="button" aria-label="自己PRをコピー" data-copy-target="self-pr" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                            </div>
+                            <textarea id="self-pr" rows="4" maxlength="1000" placeholder="自分の強みや経験を記入してください（1,000字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                         </div>
                         <div>
-                            <label for="gakuchika" class="text-body font-bold">② ガクチカ（学生時代に力を入れたこと）</label>
-                            <textarea id="gakuchika" rows="4" maxlength="1000" placeholder="学生時代に力を入れたことを記入してください（1,000字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                            <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                <label for="gakuchika" class="text-body font-bold">② ガクチカ（学生時代に力を入れたこと）</label>
+                                <button type="button" aria-label="ガクチカをコピー" data-copy-target="gakuchika" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                            </div>
+                            <textarea id="gakuchika" rows="4" maxlength="1000" placeholder="学生時代に力を入れたことを記入してください（1,000字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                         </div>
                     </div>
                 </section>
@@ -108,12 +120,18 @@
                         </div>
                         <div class="space-y-space-4">
                             <div>
-                                <label for="strengths" class="text-body font-bold">長所</label>
-                                <textarea id="strengths" rows="4" maxlength="1000" placeholder="長所（1,000字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                                <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                    <label for="strengths" class="text-body font-bold">長所</label>
+                                    <button type="button" aria-label="長所をコピー" data-copy-target="strengths" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                                </div>
+                                <textarea id="strengths" rows="4" maxlength="1000" placeholder="長所（1,000字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                             </div>
                             <div>
-                                <label for="weaknesses" class="text-body font-bold">短所</label>
-                                <textarea id="weaknesses" rows="4" maxlength="1000" placeholder="短所（1,000字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                                <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                    <label for="weaknesses" class="text-body font-bold">短所</label>
+                                    <button type="button" aria-label="短所をコピー" data-copy-target="weaknesses" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                                </div>
+                                <textarea id="weaknesses" rows="4" maxlength="1000" placeholder="短所（1,000字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                             </div>
                         </div>
                     </section>
@@ -131,13 +149,16 @@
                         <div id="qualifications" class="space-y-space-2">
                             @for ($qualification = 0; $qualification < 3; $qualification++)
                                 <div class="qualification-row relative flex flex-col items-end gap-space-2 rounded-md bg-bg-page p-space-3 sm:flex-row sm:gap-space-4">
-                                    <label class="min-w-0 block w-full text-caption font-bold text-text-secondary sm:flex-1">
-                                        資格名
-                                        <input type="text" maxlength="40" placeholder="資格名（40字以内）" aria-label="資格名" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="name">
-                                    </label>
+                                    <div class="min-w-0 block w-full text-caption font-bold text-text-secondary sm:flex-1">
+                                        <label for="qualification-name-{{ $qualification }}" class="text-caption font-bold text-text-secondary">資格名</label>
+                                        <div class="relative mt-space-2">
+                                            <input id="qualification-name-{{ $qualification }}" type="text" maxlength="40" placeholder="資格名（40字以内）" aria-label="資格名" class="block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface pl-space-3 pr-space-8 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="name">
+                                            <button type="button" aria-label="資格名をコピー" data-copy-target="qualification-name-{{ $qualification }}" class="absolute right-0 top-1/2 flex h-space-8 w-space-8 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                                        </div>
+                                    </div>
                                     <fieldset class="min-w-0 block w-full text-caption font-bold text-text-secondary sm:w-64 sm:flex-none">
                                         <legend class="block">取得年月</legend>
-                                        <input type="month" aria-label="取得年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="acquired_ym">
+                                        <input type="month" aria-label="取得年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="acquired_ym">
                                     </fieldset>
                                     <button type="button" aria-label="この資格を削除" class="group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                                         <span aria-hidden="true" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border">×</span>
@@ -145,8 +166,8 @@
                                 </div>
                             @endfor
                         </div>
-                        <button id="btn-add-qualification" type="button" class="mt-space-3 inline-flex min-h-10 items-center rounded-md border border-text-secondary bg-bg-surface px-space-3 text-body font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
-                            資格を追加
+                        <button id="btn-add-qualification" type="button" aria-label="資格を追加" class="mx-auto mt-space-3 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
+                            <span aria-hidden="true">＋</span>
                         </button>
                     </section>
                 </div>
@@ -161,20 +182,28 @@
                                 <p class="text-caption text-text-muted">企業ごとのES作成で参照する任意情報です</p>
                             </div>
                         </div>
-                        <span class="rounded-full bg-selected-bg px-space-3 py-1 text-caption font-bold text-brand-navy">任意入力</span>
                     </div>
                     <div class="space-y-space-4">
                         <div>
-                            <label for="academic-other" class="text-body font-bold">⑤ 学業以外で力を入れたこと</label>
-                            <textarea id="academic-other" rows="4" maxlength="1000" placeholder="ボランティア活動や地域コミュニティでのイベント企画・運用など..." class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                            <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                <label for="academic-other" class="text-body font-bold">⑤ 学業以外で力を入れたこと</label>
+                                <button type="button" aria-label="学業以外で力を入れたことをコピー" data-copy-target="academic-other" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                            </div>
+                            <textarea id="academic-other" rows="4" maxlength="1000" placeholder="ボランティア活動や地域コミュニティでのイベント企画・運用など..." class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                         </div>
                         <div>
-                            <label for="club" class="text-body font-bold">⑥ クラブ・サークル活動</label>
-                            <textarea id="club" rows="4" maxlength="1000" placeholder="クラブ・サークルでの活動を記入してください（1,000字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                            <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                <label for="club" class="text-body font-bold">⑥ クラブ・サークル活動</label>
+                                <button type="button" aria-label="クラブ・サークル活動をコピー" data-copy-target="club" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                            </div>
+                            <textarea id="club" rows="4" maxlength="1000" placeholder="クラブ・サークルでの活動を記入してください（1,000字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                         </div>
                         <div>
-                            <label for="hobby" class="text-body font-bold">⑦ 趣味・特技</label>
-                            <textarea id="hobby" rows="4" maxlength="200" placeholder="趣味・特技（200字以内）" class="mt-space-2 block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
+                            <div class="mb-space-2 flex items-start justify-between gap-space-2">
+                                <label for="hobby" class="text-body font-bold">⑦ 趣味・特技</label>
+                                <button type="button" aria-label="趣味・特技をコピー" data-copy-target="hobby" class="flex h-space-8 w-space-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"></button>
+                            </div>
+                            <textarea id="hobby" rows="4" maxlength="200" placeholder="趣味・特技（200字以内）" class="block w-full rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring"></textarea>
                         </div>
                     </div>
                 </section>
@@ -185,8 +214,8 @@
                         <p class="mt-1 text-caption text-text-muted">本名が含まれるURLは登録しないでください。最大5件まで登録できます。</p>
                     </div>
                     <div id="links" class="mt-space-3 space-y-space-3"></div>
-                    <button id="btn-add-link" type="button" class="mt-space-3 inline-flex min-h-10 items-center rounded-md border border-text-secondary bg-bg-surface px-space-3 text-body font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
-                        リンクを追加
+                    <button id="btn-add-link" type="button" aria-label="リンクを追加" class="mx-auto mt-space-3 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
+                        <span aria-hidden="true">＋</span>
                     </button>
                 </section>
 
@@ -196,8 +225,8 @@
                         <p class="mt-1 text-caption text-text-muted">AI生成時の補足情報として利用します。最大5組まで登録できます。</p>
                     </div>
                     <div id="free-entries" class="mt-space-3 space-y-space-3"></div>
-                    <button id="btn-add-free" type="button" class="mt-space-3 inline-flex min-h-10 items-center rounded-md border border-text-secondary bg-bg-surface px-space-3 text-body font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
-                        自由記述を追加
+                    <button id="btn-add-free" type="button" aria-label="自由記述を追加" class="mx-auto mt-space-3 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
+                        <span aria-hidden="true">＋</span>
                     </button>
                 </section>
             </div>

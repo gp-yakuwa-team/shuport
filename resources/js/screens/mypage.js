@@ -13,17 +13,23 @@ const LIMITS = {
 const MAX_EDUCATIONS = 10;
 const MIN_MONTH_YEAR = 1900;
 const MAX_MONTH_YEAR = 2100;
+const TEXTAREA_AUTO_GROW_LIMIT = 500;
 
 const INPUT_CLS =
-    'mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
+    'mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
 const MONTH_CONTROL_CLS =
-    'flex h-control-height-sp min-w-0 items-center justify-between rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
+    'flex h-control-height-sp min-w-0 items-center justify-between rounded-md border border-border bg-bg-surface px-space-3 text-body font-normal text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
 const TEXTAREA_CLS =
-    'mt-space-2 block w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring';
+    'mt-space-2 block w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring';
 const ROW_CLS = 'grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2';
+const COPY_BUTTON_CLS =
+    'flex h-space-8 w-space-8 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
 const monthPickerSync = new WeakMap();
+const autoResizeTextareas = new WeakSet();
+const textareaMaxHeightCache = new WeakMap();
 
 let monthPickerId = 0;
+let copyFieldId = 0;
 let activeMonthPicker;
 let monthPickerDismissalBound = false;
 
@@ -31,6 +37,145 @@ function el(tag, attrs = {}) {
     const node = document.createElement(tag);
     Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
     return node;
+}
+
+function resizeTextarea(textarea) {
+    if (!textarea.getClientRects().length) return;
+    textarea.style.height = 'auto';
+    const borderHeight = textarea.offsetHeight - textarea.clientHeight;
+    const naturalHeight = textarea.scrollHeight + borderHeight;
+    const characters = [...textarea.value];
+    const isOverLimit = characters.length > TEXTAREA_AUTO_GROW_LIMIT;
+    let height = naturalHeight;
+
+    if (isOverLimit) {
+        const width = textarea.getBoundingClientRect().width;
+        const content = characters.slice(0, TEXTAREA_AUTO_GROW_LIMIT).join('');
+        const cached = textareaMaxHeightCache.get(textarea);
+        if (cached?.width === width && cached.content === content) {
+            height = Math.min(height, cached.height);
+        } else {
+            const measurement = textarea.cloneNode(false);
+            measurement.removeAttribute('id');
+            measurement.value = content;
+            measurement.style.position = 'fixed';
+            measurement.style.left = '-10000px';
+            measurement.style.top = '0';
+            measurement.style.visibility = 'hidden';
+            measurement.style.width = `${width}px`;
+            measurement.style.height = 'auto';
+            measurement.style.minHeight = '0';
+            measurement.style.maxHeight = 'none';
+            measurement.style.overflowY = 'hidden';
+            document.body.append(measurement);
+            const measuredHeight =
+                measurement.scrollHeight + measurement.offsetHeight - measurement.clientHeight;
+            measurement.remove();
+            textareaMaxHeightCache.set(textarea, { width, content, height: measuredHeight });
+            height = Math.min(height, measuredHeight);
+        }
+    }
+
+    textarea.style.height = `${height}px`;
+    textarea.style.overflowY = isOverLimit ? 'auto' : 'hidden';
+}
+
+function initializeTextareaAutoResize(textarea) {
+    if (autoResizeTextareas.has(textarea)) {
+        resizeTextarea(textarea);
+        return;
+    }
+    autoResizeTextareas.add(textarea);
+    textarea.addEventListener('input', () => resizeTextarea(textarea));
+    resizeTextarea(textarea);
+}
+
+function createCopyIcon() {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(namespace, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2.2');
+    icon.setAttribute('stroke-linecap', 'square');
+    icon.setAttribute('stroke-linejoin', 'miter');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.classList.add('h-6', 'w-6');
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute(
+        'd',
+        'M11 2h6l4 4v9a2 2 0 0 1-2 2h-2M17 2v4h4M5 7h7l4 4v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0v4h4',
+    );
+    icon.append(path);
+    return icon;
+}
+
+function createCheckIcon() {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(namespace, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2.5');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.classList.add('h-6', 'w-6', 'text-text-primary');
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', 'M5 12.5 10 17.5 20 7');
+    icon.append(path);
+    return icon;
+}
+
+function bindCopyButton(button, input) {
+    if (button.dataset.copyBound) return;
+    button.dataset.copyBound = 'true';
+    button.append(createCopyIcon());
+    const status = el('span', { class: 'sr-only', role: 'status' });
+    button.after(status);
+    let resetTimer;
+
+    button.addEventListener('click', async () => {
+        window.clearTimeout(resetTimer);
+        try {
+            await navigator.clipboard.writeText(input.value);
+            status.textContent = '入力内容をコピーしました';
+            button.title = 'コピーしました';
+            button.replaceChildren(createCheckIcon());
+            resetTimer = window.setTimeout(() => {
+                button.replaceChildren(createCopyIcon());
+                button.removeAttribute('title');
+            }, 1500);
+        } catch {
+            status.textContent = '入力内容をコピーできませんでした';
+            button.title = 'コピーできませんでした';
+            button.replaceChildren(createCopyIcon());
+            resetTimer = window.setTimeout(() => {
+                button.removeAttribute('title');
+            }, 2000);
+        }
+    });
+}
+
+function initializeStaticCopyButtons() {
+    document.querySelectorAll('[data-copy-target]').forEach((button) => {
+        const input = document.getElementById(button.dataset.copyTarget);
+        if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
+            bindCopyButton(button, input);
+        }
+    });
+}
+
+function createCopyButton(input, labelText) {
+    const isTextarea = input.tagName === 'TEXTAREA';
+    const button = el('button', {
+        type: 'button',
+        'aria-label': `${labelText}をコピー`,
+        class: `${COPY_BUTTON_CLS} ${isTextarea ? '' : 'absolute right-0 top-1/2 -translate-y-1/2'}`,
+    });
+    return button;
 }
 
 function bindMonthPickerDismissal() {
@@ -104,7 +249,7 @@ function initializeMonthPicker(input, labelText) {
             role: 'option',
             tabindex: '-1',
             'aria-selected': 'false',
-            class: 'block w-full px-space-3 py-space-1 text-left text-body text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-focus-ring',
+            class: 'block w-full px-space-3 py-space-1 text-left text-body font-normal text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-focus-ring',
         });
         option.textContent = `${year}年`;
         option.dataset.year = String(year);
@@ -125,7 +270,6 @@ function initializeMonthPicker(input, labelText) {
             const selected = year === selectedYear;
             button.setAttribute('aria-selected', String(selected));
             button.classList.toggle('bg-selected-bg', selected);
-            button.classList.toggle('font-bold', selected);
             button.classList.toggle('text-brand-main', selected);
         });
     }
@@ -235,9 +379,35 @@ function labeledInput(labelText, input) {
 
     const wrap = el('div', { class: 'min-w-0' });
     const label = el('label', { class: 'block text-caption font-bold text-text-secondary' });
-    label.append(document.createTextNode(labelText));
-    label.append(input);
-    wrap.append(label);
+    const isCopyable = input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
+    if (isCopyable) {
+        const inputId = input.id || `mypage-copy-field-${++copyFieldId}`;
+        input.id = inputId;
+        label.setAttribute('for', inputId);
+        label.textContent = labelText;
+        input.classList.remove('mt-space-2', 'px-space-3');
+        input.classList.add('pl-space-3', input.tagName === 'TEXTAREA' ? 'pr-space-3' : 'pr-space-8');
+        const fieldHeader = el('div');
+        fieldHeader.append(label);
+        const button = createCopyButton(input, labelText);
+        const isTextarea = input.tagName === 'TEXTAREA';
+        const control = el('div', { class: isTextarea ? 'mt-space-2' : 'relative mt-space-2' });
+        if (isTextarea) {
+            fieldHeader.classList.add('flex', 'items-start', 'justify-between', 'gap-space-2');
+            fieldHeader.append(button);
+            control.append(input);
+        } else {
+            control.append(input, button);
+        }
+        bindCopyButton(button, input);
+        wrap.append(fieldHeader, control);
+        if (isTextarea) {
+            initializeTextareaAutoResize(input);
+        }
+    } else {
+        label.append(document.createTextNode(labelText), input);
+        wrap.append(label);
+    }
     return wrap;
 }
 
@@ -478,6 +648,9 @@ export function initializeQualifications(qualifications, hasQualifications) {
 }
 
 export function initializeProfileTabs() {
+    initializeStaticCopyButtons();
+    document.querySelectorAll('#profile-form textarea').forEach(initializeTextareaAutoResize);
+
     const requiredTab = document.getElementById('tab-required');
     const optionalTab = document.getElementById('tab-optional');
     const requiredPanel = document.getElementById('panel-required');
@@ -499,6 +672,11 @@ export function initializeProfileTabs() {
         optionalTab.classList.toggle('text-brand-main', !isRequired);
         optionalTab.classList.toggle('border-transparent', isRequired);
         optionalTab.classList.toggle('text-text-muted', isRequired);
+        if (!isRequired) {
+            requestAnimationFrame(() => {
+                optionalPanel.querySelectorAll('textarea').forEach(resizeTextarea);
+            });
+        }
     }
 
     requiredTab.addEventListener('click', () => selectTab(requiredTab));
@@ -580,11 +758,19 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
         updateAddButton('btn-add-free', freeEntriesBox);
     }
 
-    links.forEach(addLinkRow);
+    if (links.length === 0) {
+        addLinkRow();
+    } else {
+        links.forEach(addLinkRow);
+    }
     document.getElementById('btn-add-link').addEventListener('click', () => addLinkRow());
     updateAddButton('btn-add-link', linksBox);
 
-    freeEntries.forEach(addFreeEntry);
+    if (freeEntries.length === 0) {
+        addFreeEntry();
+    } else {
+        freeEntries.forEach(addFreeEntry);
+    }
     document.getElementById('btn-add-free').addEventListener('click', () => addFreeEntry());
     updateAddButton('btn-add-free', freeEntriesBox);
 
@@ -626,6 +812,7 @@ export default async function init() {
         const textarea = document.getElementById(id);
         textarea.value = profile[key] ?? '';
         textarea.maxLength = limit;
+        initializeTextareaAutoResize(textarea);
         const counter = el('span', { class: 'mt-1 block text-right text-caption text-text-muted' });
         const updateCounter = () => {
             counter.textContent = `${countText(textarea.value)} / ${limit}字`;
