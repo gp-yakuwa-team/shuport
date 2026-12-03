@@ -3,6 +3,7 @@
 namespace Tests\Feature\Line;
 
 use App\Jobs\ParseLineMessageJob;
+use App\Models\Company;
 use App\Models\LineOneTimeCode;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -277,7 +278,7 @@ class LineWebhookFlowTest extends TestCase
             'id' => $companyId,
             'user_id' => $this->userId,
             'company_name' => '株式会社テスト',
-            'normalized_company_name' => '株式会社テスト',
+            'normalized_company_name' => Company::normalizeName('株式会社テスト'),
             'industry' => 'IT・ソフトウェア・通信',
             'selection_status' => '検討中',
             'created_at' => now(),

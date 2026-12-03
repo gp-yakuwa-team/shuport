@@ -37,7 +37,8 @@ class CompanyController extends Controller
     public function store(StoreCompanyRequest $request): JsonResponse
     {
         $user = $request->user();
-        $name = Company::normalizeName((string) $request->validated('name'));
+        $companyName = trim((string) $request->validated('name'));
+        $name = Company::normalizeName($companyName);
 
         $existing = Company::query()
             ->where('user_id', $user->id)
@@ -57,7 +58,8 @@ class CompanyController extends Controller
 
         $company = Company::create([
             'user_id' => $user->id,
-            'company_name' => $name,
+            // 企業名は入力したまま保存し、画面にはこの名前を出す（DB定義書 v8）
+            'company_name' => $companyName,
             'normalized_company_name' => $name,
             'industry' => $request->validated('industry'),
             'job_info_text' => $request->validated('job_description'),

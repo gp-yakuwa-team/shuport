@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\FormatsDatesForApi;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Normalizer;
 
 /**
  * 企業（DB定義書 v7 companies）。
@@ -67,11 +68,57 @@ class Company extends Model
     }
 
     /**
-     * 二重登録の判定に使う正規化済み企業名（前後の空白を取り除く）。
-     * 表記ゆれなどの曖昧な一致は検出しない（API定義書 v18 6.3）。
+     * 名寄せの法人の種類（DB定義書 v8 companies の「法人の種類の一覧」）。
+     *
+     * @var list<string>
+     */
+    public const CORPORATE_TYPES = [
+        '株式会社', '有限会社', '合同会社', '合資会社', '合名会社',
+        '(株)', '(有)', '(同)', '(資)', '(名)',
+        '一般社団法人', '一般財団法人', '公益社団法人', '公益財団法人', '特定非営利活動法人', '独立行政法人',
+        'Inc.', 'Corp.', 'Corporation', 'Co., Ltd.', 'Ltd.', 'LLC', 'K.K.',
+    ];
+
+    /**
+     * 名寄せ企業名（DB定義書 v8 companies の normalized_company_name）。次の順にそろえる。
+     * 1 NFKC で全角・半角と記号をそろえる（㈱ → (株) など）
+     * 2 空白を取り除き、英字を小文字にする
+     * 3 法人の種類を、名前の先頭と末尾でそれぞれ1つだけ取り除く（手順1・2のあとの形で、長いものから照合する）
+     * 4「グループ」「ホールディングス」は取り除かない
+     * 二重登録は、この名寄せのあとの完全一致だけで判定する（曖昧な一致は検出しない。API定義書 v18 6.3）。
      */
     public static function normalizeName(string $name): string
     {
-        return trim($name);
+        $name = self::normalizeForm($name);
+
+        $types = array_map(self::normalizeForm(...), self::CORPORATE_TYPES);
+        usort($types, fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+
+        foreach ($types as $type) {
+            if (str_starts_with($name, $type)) {
+                $name = mb_substr($name, mb_strlen($type));
+                break;
+            }
+        }
+
+        foreach ($types as $type) {
+            if (str_ends_with($name, $type)) {
+                $name = mb_substr($name, 0, mb_strlen($name) - mb_strlen($type));
+                break;
+            }
+        }
+
+        return $name;
+    }
+
+    /**
+     * 名寄せの手順1・2（NFKC、空白の除去、英字の小文字化）。
+     */
+    private static function normalizeForm(string $value): string
+    {
+        $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
+        $value = is_string($normalized) ? $normalized : $value;
+
+        return mb_strtolower(preg_replace('/\s+/u', '', $value) ?? $value);
     }
 }
