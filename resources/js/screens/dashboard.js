@@ -76,17 +76,24 @@ export default async function init() {
 // 直近7日間の選考予定（開始日時順。先頭10件までの制限は API-14 側）
 function renderUpcoming(events) {
     const section = document.getElementById('upcoming-events');
+    section.querySelector('[data-dashboard-loading]')?.remove();
+    section.setAttribute('aria-busy', 'false');
     if (events.length === 0) {
-        section.append(el('p', '直近7日間の予定はありません', { class: 'mt-3 text-sm text-slate-500' }));
+        section.append(el('p', '直近7日間の予定はありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
         return;
     }
-    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
+    const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
     events.forEach((event) => {
         const p = jstParts(event.start_at);
-        const label = `${p.month}/${p.day}（${p.weekday}）${p.hour}:${p.minute} ${event.title}`;
-        const item = el('li', null, { class: 'py-2.5 text-sm' });
-        item.append(el('a', label, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'text-slate-700 hover:text-brand' }));
-        if (event.company_name) item.append(el('span', `（${event.company_name}）`, { class: 'text-xs text-slate-500' }));
+        const item = el('li', null, { class: 'py-2.5' });
+        const link = el('a', null, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'grid grid-cols-[64px_42px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
+        link.append(
+            el('span', `${p.month}/${p.day}（${p.weekday}）`, { class: 'font-bold text-navy' }),
+            el('span', `${p.hour}:${p.minute}`, { class: 'text-xs text-slate-500' }),
+            el('span', event.title, { class: 'truncate font-bold' }),
+        );
+        if (event.company_name) link.append(el('span', event.company_name, { class: 'col-start-3 truncate text-xs text-slate-500' }));
+        item.append(link);
         list.append(item);
     });
     section.append(list);
@@ -95,19 +102,26 @@ function renderUpcoming(events) {
 // 締切が近いもの（ES締切の予定とタスクを混ぜて期限の近い順。最大10件は API-14 側）
 function renderDueSoon(items) {
     const section = document.getElementById('near-deadlines');
+    section.querySelector('[data-dashboard-loading]')?.remove();
+    section.setAttribute('aria-busy', 'false');
     if (items.length === 0) {
-        section.append(el('p', '3日以内の締切はありません', { class: 'mt-3 text-sm text-slate-500' }));
+        section.append(el('p', '3日以内の締切はありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
         return;
     }
-    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
+    const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
     items.forEach((item) => {
         const d = dateLabel(item.due_at);
         const kind = item.kind === 'event' ? 'ES締切' : 'タスク';
-        const label = `${d.month}/${d.day}（${d.weekday}）まで ${kind}：${item.title}`;
         const href = item.kind === 'event' ? `/calendar?date=${item.due_at}` : '/tasks';
-        const row = el('li', null, { class: 'py-2.5 text-sm text-red-700' });
-        row.append(el('a', label, { href, class: 'hover:underline' }));
-        if (item.company_name) row.append(el('span', `（${item.company_name}）`, { class: 'text-xs text-red-400' }));
+        const row = el('li', null, { class: 'py-2.5' });
+        const link = el('a', null, { href, class: 'grid grid-cols-[64px_52px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' });
+        link.append(
+            el('span', `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
+            el('span', kind, { class: 'text-xs font-bold' }),
+            el('span', item.title, { class: 'truncate font-bold' }),
+        );
+        if (item.company_name) link.append(el('span', item.company_name, { class: 'col-start-3 truncate text-xs text-red-400' }));
+        row.append(link);
         list.append(row);
     });
     section.append(list);
@@ -116,15 +130,17 @@ function renderDueSoon(items) {
 // 選考状況（確定9種のタイルを固定順で表示。0件でもタイルを出す）
 function renderStatusCounts(counts) {
     const section = document.getElementById('status-counts');
-    const grid = el('div', null, { class: 'mt-3 grid grid-cols-3 gap-3' });
+    section.querySelector('[data-dashboard-loading]')?.remove();
+    section.setAttribute('aria-busy', 'false');
+    const grid = el('div', null, { class: 'mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9' });
     SELECTION_STATUSES.forEach((status) => {
         const link = el('a', null, {
             href: `/companies?status=${encodeURIComponent(status)}`,
-            class: 'flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-brand',
+            class: 'flex min-h-[72px] min-w-0 flex-col justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 transition hover:border-brand-light hover:bg-brand-bg',
         });
         link.append(
-            el('span', status, { class: 'text-sm text-slate-600' }),
-            el('strong', `${counts[status] ?? 0}件`, { class: 'text-lg font-bold text-navy' }),
+            el('span', status, { class: 'truncate text-xs text-slate-600' }),
+            el('strong', `${counts[status] ?? 0}件`, { class: 'text-xl font-bold text-navy' }),
         );
         grid.append(link);
     });
@@ -134,22 +150,25 @@ function renderStatusCounts(counts) {
 // 未完了タスク（期限切れを最上位に赤字。並びは API-14 側）
 function renderOpenTasks(tasks) {
     const section = document.getElementById('open-tasks');
+    section.querySelector('[data-dashboard-loading]')?.remove();
+    section.setAttribute('aria-busy', 'false');
     if (tasks.length === 0) {
-        section.append(el('p', '未完了のタスクはありません', { class: 'mt-3 text-sm text-slate-500' }));
+        section.append(el('p', '未完了のタスクはありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
         return;
     }
     const today = todayJst();
-    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
+    const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
     tasks.forEach((task) => {
         const d = dateLabel(task.due_date);
         const overdue = task.due_date < today;
-        const label = overdue
-            ? `期限切れ ${d.month}/${d.day} ${task.title}`
-            : `${d.month}/${d.day}（${d.weekday}）まで ${task.title}`;
-        const row = el('li', null, { class: 'py-2.5 text-sm' });
-        if (overdue) row.classList.add('text-red-700');
-        row.append(el('a', label, { href: '/tasks', class: 'hover:text-brand' }));
-        if (task.company_name) row.append(el('span', `（${task.company_name}）`, { class: 'text-xs text-slate-500' }));
+        const row = el('li', null, { class: 'py-2.5' });
+        const link = el('a', null, { href: '/tasks', class: overdue ? 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' : 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
+        link.append(
+            el('span', overdue ? '期限切れ' : `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
+            el('span', task.title, { class: 'truncate font-bold' }),
+        );
+        if (task.company_name) link.append(el('span', task.company_name, { class: 'col-start-2 truncate text-xs text-slate-500' }));
+        row.append(link);
         list.append(row);
     });
     section.append(list);

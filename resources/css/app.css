@@ -57,6 +57,20 @@
     --radius-lg: 12px;
 }
 
+/* 共通ナビ（PC の左サイドバー）の幅。画面の幅に対する割合で決め、狭すぎ・広すぎは下限・上限で止める
+   （coding-rules.md の --sidebar-width。2026-12-02 の決定で 240px 固定から変更） */
+:root {
+    --sidebar-width: clamp(220px, 15vw, 300px);
+}
+
+/* 共通ナビを折りたたんだとき（html の data-sidebar="collapsed"。resources/js/lib/nav.js）は、
+   ロゴのアイコンだけの幅にする。nav-collapsed: は、折りたたみ中だけ効かせるクラスに付ける */
+:root[data-sidebar='collapsed'] {
+    --sidebar-width: 56px;
+}
+
+@custom-variant nav-collapsed (&:where([data-sidebar='collapsed'] *));
+
 /* No.8 カレンダーの格子（resources/js/screens/calendar.js が付けるクラス） */
 #calendar-grid {
     display: grid;

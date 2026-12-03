@@ -581,9 +581,9 @@ class CompanyController extends Controller
      */
     private function startResearch(string $userId, string $companyId): AiJob
     {
-        AiUsageGate::record($userId, (string) config('ai.gemini.model'), '企業研究');
+        $usageLog = AiUsageGate::record($userId, (string) config('ai.gemini.model'), '企業研究');
         $job = AiJobBase::createRecord('企業研究', $companyId);
-        ResearchCompanyJob::dispatch($job->id);
+        ResearchCompanyJob::dispatch($job->id, $companyId, $userId, $usageLog->id);
 
         return $job;
     }

@@ -44,6 +44,22 @@ abstract class AiJobBase implements ShouldQueue
         ]);
     }
 
+    /**
+     * 「未処理」の行だけを「生成中」にする条件付き更新（4.10 の処理の手順1）。
+     * 更新できなかった（行が無い・ほかのワーカーが先に始めた）ときは false を返し、呼び出し側は処理を終える。
+     */
+    protected function claimStarted(): bool
+    {
+        if ($this->aiJobId === null) {
+            return false;
+        }
+
+        return AiJob::query()
+            ->whereKey($this->aiJobId)
+            ->where('status', '未処理')
+            ->update(['status' => '生成中', 'started_at' => now()]) === 1;
+    }
+
     protected function markProgress(int $step): void
     {
         $this->record()?->update([

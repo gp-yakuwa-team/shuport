@@ -231,9 +231,9 @@ class EntrySheetController extends Controller
             return null;
         }
 
-        AiUsageGate::record($user->id, (string) config('ai.gemini.model'), '企業研究');
+        $usageLog = AiUsageGate::record($user->id, (string) config('ai.gemini.model'), '企業研究');
         $job = AiJobBase::createRecord('企業研究', $company->id);
-        ResearchCompanyJob::dispatch($job->id);
+        ResearchCompanyJob::dispatch($job->id, $company->id, $user->id, $usageLog->id);
 
         return $job->id;
     }

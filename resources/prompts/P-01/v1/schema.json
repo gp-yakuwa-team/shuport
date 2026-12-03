@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources","meta"],
+  "properties": {
+    "company_name": {"type": "string", "maxLength": 120},
+    "business_overview": {"$ref": "#/$defs/factText"},
+    "strengths": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
+    "weaknesses": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
+    "selection_flow": {"$ref": "#/$defs/factText"},
+    "interview_questions": {
+      "type": "array", "maxItems": 10,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["question","answer_points","label"],
+        "properties": {
+          "question": {"type": "string", "maxLength": 300},
+          "answer_points": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 200}},
+          "label": {"const": "AI分析情報"}
+        }
+      }
+    },
+    "latest_topics": {
+      "type": "array", "maxItems": 5,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["title","summary","published_at","url","source_name","label"],
+        "properties": {
+          "title": {"type": "string", "maxLength": 200},
+          "summary": {"type": "string", "maxLength": 700},
+          "published_at": {"type": ["string","null"], "format": "date"},
+          "url": {"type": "string", "format": "uri", "pattern": "^https://"},
+          "source_name": {"type": "string", "maxLength": 120},
+          "label": {"const": "AI推定情報・公式情報要確認"}
+        }
+      }
+    },
+    "sources": {
+      "type": "array", "maxItems": 10,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["title","url","source_type"],
+        "properties": {
+          "title": {"type": "string", "maxLength": 200},
+          "url": {"type": "string", "format": "uri", "pattern": "^https://"},
+          "source_type": {"enum": ["official","news","other"]}
+        }
+      }
+    },
+    "meta": {
+      "type": "object", "additionalProperties": false,
+      "required": ["provider","model","grounded","retrieved_at"],
+      "properties": {
+        "provider": {"const": "gemini"},
+        "model": {"type": "string", "maxLength": 100},
+        "grounded": {"const": true},
+        "retrieved_at": {"type": "string", "format": "date-time"}
+      }
+    }
+  },
+  "$defs": {
+    "factText": {
+      "type": "object", "additionalProperties": false,
+      "required": ["text","uncertain","label"],
+      "properties": {
+        "text": {"type": "string", "maxLength": 1800},
+        "uncertain": {"type": "boolean"},
+        "label": {"const": "AI推定情報・公式情報要確認"}
+      }
+    },
+    "analysisText": {
+      "type": "object", "additionalProperties": false,
+      "required": ["text","label"],
+      "properties": {
+        "text": {"type": "string", "maxLength": 700},
+        "label": {"const": "AI分析情報"}
+      }
+    }
+  }
+}

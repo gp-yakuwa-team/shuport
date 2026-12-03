@@ -19,13 +19,13 @@ const TYPE_LABELS = {
     free: '自由',
 };
 
-// 最初の設問の初期値（v0.2 4.4）。常に作る5つ。
+// 最初の設問の初期値（v0.2 4.4）。常に作る4つ。
+// 資格はマイページに書く内容のため、ES の設問には入れない（2026-12-02 の決定）。
 const ALWAYS_QUESTIONS = [
     { type: 'self_pr', question_text: '自己PRをご記入ください。', max_chars: 400 },
     { type: 'gakuchika', question_text: '学生時代に力を入れたことを教えてください。', max_chars: 400 },
     { type: 'strength_weakness', question_text: 'あなたの長所と短所を教えてください。', max_chars: 400 },
     { type: 'motivation', question_text: '当社を志望する理由を教えてください。', max_chars: 400 },
-    { type: 'qualification', question_text: '保有している資格を教えてください。', max_chars: 200 },
 ];
 
 // マイページに入力があるときだけ足す3つ（v0.2 4.4）。profileKey は API-15 の項目名。
@@ -279,7 +279,7 @@ export default async function init() {
     }
 
     // 企業未定で開いたときの企業選択（サイドバー「ES作成」からの入口）。
-    // 企業を選ぶまで AI生成は押せない。企業が0件なら企業追加への案内を出す。
+    // 企業を選ぶまで、ES名と設問は表示しない。企業が0件なら企業追加への案内を出す。
     async function setupCompanyPicker() {
         const picker = document.getElementById('es-company-picker');
         const select = document.getElementById('es-company-select');
@@ -315,6 +315,13 @@ export default async function init() {
             document.getElementById('es-company').textContent = state.companyName;
             document.getElementById('es-industry').textContent = companyId ? (opt?.dataset.industry ?? '') : '';
             if (btnGenerate) btnGenerate.disabled = !companyId;
+            // 企業が選ばれたら ES名と設問を出す（未選択に戻したら隠す）
+            const form = document.getElementById('es-form');
+            if (form) {
+                const wasHidden = form.hidden;
+                form.hidden = !companyId;
+                if (companyId && wasHidden) renderQuestions();
+            }
         });
     }
 
@@ -597,13 +604,14 @@ export default async function init() {
                 document.getElementById('es-company').textContent = state.companyName;
                 document.getElementById('es-industry').textContent = company?.industry ?? '';
             }
+            renderQuestions();
         } else {
             const profile = await profileRequest;
             state.questions = buildInitialQuestions(profile);
-            // サイドバーの「ES作成」から企業未定で開いたときは、企業を選ぶ欄を出す
+            // サイドバーの「ES作成」から企業未定で開いたときは、企業を選ぶ欄を出す。
+            // ES名と設問は、企業が選ばれるまで表示しない（選んだ時点で描く）
             await setupCompanyPicker();
         }
-        renderQuestions();
         return;
     }
 

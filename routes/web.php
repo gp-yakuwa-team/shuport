@@ -1,30 +1,14 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\DevCheckController;
 use Illuminate\Support\Facades\Route;
 
 // トップはログイン画面（No.1）へ送る
 Route::redirect('/', '/login');
 
 // DB 疎通確認（開発用。旧トップの確認画面を移設）
-Route::get('/dev-check', function () {
-    $dbConnected = false;
-    $dbName = '';
-
-    try {
-        // Supabase(DB) への疎通確認
-        DB::connection()->getPdo();
-        $dbConnected = true;
-        $dbName = DB::connection()->getDatabaseName();
-    } catch (Exception $e) {
-        $dbConnected = false;
-    }
-
-    return view('welcome', [
-        'dbConnected' => $dbConnected,
-        'dbName' => $dbName,
-    ]);
-});
+// route:cache に対応するため、クロージャではなくコントローラで受ける
+Route::get('/dev-check', DevCheckController::class);
 
 /*
 |--------------------------------------------------------------------------

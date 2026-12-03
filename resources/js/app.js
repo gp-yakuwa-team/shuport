@@ -1,5 +1,6 @@
 import { requireSession, startInactivityWatch } from './lib/session.js';
 import { supabase } from './lib/supabase.js';
+import { setupNav, setupSidebarToggle } from './lib/nav.js';
 
 // 画面ごとの処理の入口。レイアウトの body[data-page] で振り分ける。
 const PROTECTED = [
@@ -31,6 +32,9 @@ const pages = {
 const page = document.body?.dataset.page;
 if (page && pages[page]) {
     (async () => {
+        if (PROTECTED.includes(page)) {
+            setupSidebarToggle();
+        }
         if (page === 'mypage' && !supabase) {
             const mod = await pages[page]();
             mod.initializeProfileTabs();
@@ -44,6 +48,7 @@ if (page && pages[page]) {
             const session = await requireSession();
             if (!session) return;
             startInactivityWatch();
+            setupNav(session);
         }
         const mod = await pages[page]();
         await mod.default?.();

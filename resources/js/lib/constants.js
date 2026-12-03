@@ -9,6 +9,10 @@ export const TERMS_VERSION = 'v1';
 // ES作成（No.7）を開いてから理由を表示するために、案内の文言を渡す sessionStorage のキー（v0.2 3.4）
 export const COMPANY_CREATE_NOTICE_KEY = 'shuport:company-create-notice';
 
+// 共通ナビを折りたたんだ状態を、画面を移っても保つための localStorage のキー。
+// レイアウト（layouts/app.blade.php）の head のスクリプトにも同じ値を書いている
+export const SIDEBAR_STATE_KEY = 'shuport:sidebar';
+
 // 業界（17区分。companies.industry のチェック制約）
 export const INDUSTRIES = [
     'メーカー（機械・電機・自動車）',

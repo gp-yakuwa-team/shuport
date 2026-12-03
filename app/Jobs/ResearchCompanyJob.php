@@ -2,28 +2,397 @@
 
 namespace App\Jobs;
 
+use App\Models\AiJob;
+use App\Models\AiUsageLog;
+use App\Models\Company;
+use App\Models\CompanyLoginInfo;
+use App\Models\UserProfile;
+use App\Support\Ai\AiJsonText;
+use App\Support\Ai\AiServiceException;
+use App\Support\Ai\CompanyResearchText;
+use App\Support\Ai\CompanyResearchValidator;
+use App\Support\Ai\GeminiApiService;
+use App\Support\Ai\GeminiResponse;
+use App\Support\Ai\GroundingSources;
+use App\Support\Ai\InvalidAiResponseException;
+use App\Support\Ai\PiiLeakBlockedException;
+use App\Support\Ai\PiiMasker;
+use App\Support\Ai\Prompt;
+use App\Support\ErrorRecorder;
+use App\Support\LoginInfoCipher;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
+
+/**
+ * BG-01 企業研究（4.10 3.1、4.11 3.1 の P-01）。
+ * 検索連携（Google Search Grounding）の応答 → JSON Schema への整形、の2段で Gemini を呼ぶ
+ * （4.11 第7章 No.5。1段目15秒・2段目10秒）。Workers AI には切り替えない。
+ */
 class ResearchCompanyJob extends AiJobBase
 {
     /**
-     * タイムアウトは30秒（決定事項。テストで見直す）。
+     * ジョブを止める上限（4.10）。処理の総期限は DEADLINE_SECONDS。
      */
     public int $timeout = 40;
 
+    private const DEADLINE_SECONDS = 30;
+
+    private const GROUNDING_SECONDS = 15;
+
+    private const FORMAT_SECONDS = 10;
+
+    /** 再試行・修復をするのに最低限ほしい残り時間 */
+    private const MIN_CALL_SECONDS = 2;
+
+    /** 生成パラメータ（4.11 2.6.2 の P-01） */
+    private const PARAMETERS = [
+        'temperature' => 0.2,
+        'top_p' => 0.95,
+        'max_output_tokens' => 8192,
+        'thinking_budget' => 512,
+    ];
+
+    /** 入力に入れてよいキー（4.11 3.1.3、2.4.4 の C-03） */
+    private const INPUT_KEYS = ['company_name', 'industry', 'job_info_masked', 'job_info_truncated'];
+
+    private float $deadline = 0.0;
+
+    private ?int $inputTokens = null;
+
+    private ?int $outputTokens = null;
+
+    /**
+     * 入力は4.10 BG-01 の「2. 入力」のとおり（ai_job_id・company_id・user_id・usage_log_id）。
+     */
     public function __construct(
+        string $aiJobId,
         public string $companyId,
-        ?string $aiJobId = null,
+        public string $userId,
+        public string $usageLogId,
     ) {
         parent::__construct($aiJobId);
     }
 
-    public function handle(): void
+    public function handle(GeminiApiService $gemini, PiiMasker $masker, CompanyResearchValidator $validator, LoginInfoCipher $cipher): void
     {
-        $this->markStarted();
+        // 1. 「未処理」の行だけを「生成中」にする。できなければ終える
+        if (! $this->claimStarted()) {
+            return;
+        }
 
-        // TODO(D1): メインAI（Gemini）で企業研究を行い、companies の研究結果の欄へ保存する。
-        // 30日以内の研究結果の再利用は、投入する側（API-07・API-08・API-09・API-13）で判定する。
-        // 企業研究はメインAI専用で、サブAIへは切り替えない。
+        $this->deadline = microtime(true) + self::DEADLINE_SECONDS;
 
-        $this->markCompleted();
+        try {
+            // 2. 企業を読み直す。削除されていれば、失敗にせずに終える
+            $company = Company::query()->whereKey($this->companyId)->where('user_id', $this->userId)->first();
+
+            if ($company === null) {
+                return;
+            }
+
+            // 3. ほかのジョブが先に30日以内の研究を終えていれば、研究をせずに完了にする
+            if ($company->research_generated_at !== null && $company->research_generated_at->greaterThanOrEqualTo(now()->subDays(30))) {
+                $this->markCompleted();
+
+                return;
+            }
+
+            // 4. 企業名・業界・募集要項をマスキングし、残っていないか確かめる
+            $this->markProgress(2);
+            [$input, $envelope] = $this->buildInput($company, $masker, $cipher);
+
+            // 5. 1段目：検索連携を付けて送る
+            $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
+                Prompt::system('P-01', 'system.txt', 'schema.json'),
+                $envelope,
+                ['timeout' => $timeout, 'grounding' => true] + self::PARAMETERS,
+            ), self::GROUNDING_SECONDS);
+
+            if ($grounded->finishReason !== 'STOP') {
+                throw new InvalidAiResponseException($this->finishReasonCode($grounded->finishReason));
+            }
+
+            // 6. 2段目：Schema の形に直し、finish_reason・Schema・R-P01 を確かめる（修復は1回）
+            $this->markProgress(3);
+            $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
+
+            // 7. 1つのトランザクションで保存する
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model);
+
+            if ($validated['excluded'] !== []) {
+                ErrorRecorder::record(
+                    new RuntimeException('research_items_excluded: '.implode('; ', $validated['excluded'])),
+                    'バックグラウンド処理',
+                    $this->location(),
+                );
+            }
+        } catch (AiServiceException $e) {
+            $this->failWithReason($this->providerFailureCode($e), '外部サービス');
+        } catch (InvalidAiResponseException $e) {
+            $this->failWithReason($e->reason, '外部サービス');
+        } catch (PiiLeakBlockedException $e) {
+            $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
+        } catch (Throwable $e) {
+            $this->markFailed();
+            ErrorRecorder::record($e, $e instanceof QueryException ? 'データベース' : 'バックグラウンド処理', $this->location());
+        }
+    }
+
+    /**
+     * 送る入力（4.11 3.1.3）と封筒を作り、送る直前の残存検査（2.4.4）をする。
+     *
+     * @return array{0: array{company_name: string, industry: string, job_info_masked: ?string, job_info_truncated: bool}, 1: string}
+     *
+     * @throws PiiLeakBlockedException
+     */
+    private function buildInput(Company $company, PiiMasker $masker, LoginInfoCipher $cipher): array
+    {
+        $schoolNames = $this->schoolNames();
+        $jobInfo = is_string($company->job_info_text) && trim($company->job_info_text) !== '' ? $company->job_info_text : null;
+
+        $input = [
+            'company_name' => $masker->mask((string) $company->company_name, $schoolNames),
+            'industry' => $masker->mask((string) $company->industry, $schoolNames),
+            'job_info_masked' => $jobInfo !== null ? $masker->mask($jobInfo, $schoolNames) : null,
+            // 登録で 5,000字を超えるものはエラーになる（切り詰めない）ため、常に false
+            'job_info_truncated' => false,
+        ];
+
+        // C-03：決めたキーのほかに何も入っていないこと
+        if (array_keys($input) !== self::INPUT_KEYS) {
+            throw new PiiLeakBlockedException('C-03');
+        }
+
+        $envelope = Prompt::envelope('research_company', $input);
+        $masker->assertSafe($envelope, $schoolNames, $this->loginSecrets($cipher));
+
+        return [$input, $envelope];
+    }
+
+    /**
+     * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
+     *
+     * @throws AiServiceException
+     * @throws InvalidAiResponseException
+     */
+    private function formatAndValidate(GeminiApiService $gemini, CompanyResearchValidator $validator, GeminiResponse $grounded, string $companyName): array
+    {
+        $userText = "# 1段目の答え\n".$grounded->text;
+        $last = null;
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $budget = min(self::FORMAT_SECONDS, $this->remainingSeconds());
+
+            if ($attempt > 0 && $budget < self::MIN_CALL_SECONDS) {
+                break;
+            }
+
+            $formatted = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
+                Prompt::system('P-01', 'format_system.txt'),
+                $userText,
+                ['timeout' => $timeout, 'json_schema' => Prompt::schema('P-01', 'format_schema.json')] + self::PARAMETERS,
+            ), self::FORMAT_SECONDS);
+
+            try {
+                if ($formatted->finishReason !== 'STOP') {
+                    throw new InvalidAiResponseException($this->finishReasonCode($formatted->finishReason), ['finish_reason: '.($formatted->finishReason ?? 'missing')]);
+                }
+
+                $data = AiJsonText::decode($formatted->text);
+
+                if ($data === null) {
+                    throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
+                }
+
+                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst());
+            } catch (InvalidAiResponseException $e) {
+                $last = $e;
+
+                // 検索の記録が無いことは、整形をやり直しても直らない
+                if ($e->reason === 'grounded_unverified' && $grounded->groundingMetadata === []) {
+                    throw $e;
+                }
+
+                // 修復は1回だけ。検証のエラー（パスと理由）を添えて、同じ誤りを繰り返さないよう頼む
+                $userText = "# 1段目の答え\n".$grounded->text
+                    ."\n\n# 前回の出力の誤り（同じ誤りを繰り返さない。簡潔に収める）\n- ".implode("\n- ", $e->errors !== [] ? $e->errors : [$e->reason]);
+            }
+        }
+
+        throw $last ?? new InvalidAiResponseException('gemini_transient_failure');
+    }
+
+    /**
+     * Gemini を呼ぶ。一時的な失敗（5xx・接続・時間切れ）は、総期限の中で1回だけ再試行する（4.10 BG-01 の6）。
+     *
+     * @param  callable(int): GeminiResponse  $call
+     *
+     * @throws AiServiceException
+     */
+    private function callGemini(callable $call, int $budgetSeconds): GeminiResponse
+    {
+        for ($attempt = 0; ; $attempt++) {
+            $timeout = (int) floor(min($budgetSeconds, $this->remainingSeconds()));
+
+            if ($timeout < 1) {
+                throw new AiServiceException('Research deadline exceeded.', 0);
+            }
+
+            try {
+                $response = $call($timeout);
+                $this->addTokens($response);
+
+                return $response;
+            } catch (AiServiceException $e) {
+                $transient = $e->getCode() === 0 || $e->getCode() >= 500;
+
+                if ($attempt > 0 || ! $transient || $this->remainingSeconds() < self::MIN_CALL_SECONDS) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @param  array<string, mixed>  $groundingMetadata
+     */
+    private function save(Company $company, array $result, array $groundingMetadata, string $model): void
+    {
+        $columns = CompanyResearchText::columns($result) + [
+            'research_generated_at' => now(),
+            'topics_fetched_at' => now(),
+        ];
+
+        // 研究全体の検索候補・出典は、最初の研究で入れ、以後は上書きしない（R-P01-16）
+        if ($company->search_suggestions_html === null) {
+            $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
+        }
+
+        if ($company->source_links === null) {
+            $columns['source_links'] = GroundingSources::sourceLinks($groundingMetadata);
+        }
+
+        DB::transaction(function () use ($company, $columns, $model): void {
+            $company->update($columns);
+
+            AiJob::query()->whereKey($this->aiJobId)->update([
+                'status' => '完了',
+                'progress_step' => 4,
+                'finished_at' => now(),
+            ]);
+
+            AiUsageLog::query()->whereKey($this->usageLogId)->update([
+                'model_name' => $model,
+                'input_tokens' => $this->inputTokens,
+                'output_tokens' => $this->outputTokens,
+            ]);
+        });
+    }
+
+    /**
+     * ai_jobs を「失敗」にし、理由コードを error_logs に記録する（4.10 2.2.3。決定27）。
+     */
+    private function failWithReason(string $reason, string $errorType): void
+    {
+        $this->markFailed();
+        ErrorRecorder::record(new RuntimeException($reason), $errorType, $this->location());
+    }
+
+    private function location(): string
+    {
+        return 'ResearchCompanyJob ai_job_id='.$this->aiJobId;
+    }
+
+    /**
+     * 理由コード（4.11 2.7.2）。
+     */
+    private function providerFailureCode(AiServiceException $e): string
+    {
+        return match (true) {
+            $e->getCode() === 429 => 'gemini_quota_or_cost_cap',
+            $e->getCode() === 0, $e->getCode() >= 500 => 'gemini_transient_failure',
+            default => 'gemini_configuration_error',
+        };
+    }
+
+    private function finishReasonCode(?string $finishReason): string
+    {
+        return $finishReason === 'MAX_TOKENS' ? 'output_truncated' : 'gemini_invalid_response';
+    }
+
+    private function remainingSeconds(): float
+    {
+        return $this->deadline - microtime(true);
+    }
+
+    private function addTokens(GeminiResponse $response): void
+    {
+        if ($response->inputTokens !== null) {
+            $this->inputTokens = ($this->inputTokens ?? 0) + $response->inputTokens;
+        }
+
+        if ($response->outputTokens !== null) {
+            $this->outputTokens = ($this->outputTokens ?? 0) + $response->outputTokens;
+        }
+    }
+
+    /**
+     * 登録済みの学校名（複数校すべて。4.11 2.4.2 の M-05）。
+     *
+     * @return list<string>
+     */
+    private function schoolNames(): array
+    {
+        $background = UserProfile::query()->whereKey($this->userId)->value('academic_background');
+
+        if (is_string($background)) {
+            $background = json_decode($background, true);
+        }
+
+        $names = [];
+
+        foreach (is_array($background) ? $background : [] as $item) {
+            if (is_array($item) && is_string($item['school_name'] ?? null) && trim($item['school_name']) !== '') {
+                $names[] = $item['school_name'];
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * 採用サイトの URL・ID・パスワード（復号した値。4.11 2.4.4 の C-02）。
+     * 復号できないときは確かめられないので、送らない（fail-closed）。
+     *
+     * @return list<string>
+     *
+     * @throws PiiLeakBlockedException
+     */
+    private function loginSecrets(LoginInfoCipher $cipher): array
+    {
+        $rows = CompanyLoginInfo::query()
+            ->whereIn('company_id', Company::query()->select('id')->where('user_id', $this->userId))
+            ->get(['login_url', 'login_id_encrypted', 'password_encrypted']);
+
+        $secrets = [];
+
+        try {
+            foreach ($rows as $row) {
+                foreach (['login_url' => false, 'login_id_encrypted' => true, 'password_encrypted' => true] as $column => $encrypted) {
+                    $value = $row->getAttribute($column);
+
+                    if (is_string($value) && $value !== '') {
+                        $secrets[] = $encrypted ? $cipher->decrypt($value) : $value;
+                    }
+                }
+            }
+        } catch (Throwable) {
+            throw new PiiLeakBlockedException('C-02');
+        }
+
+        return $secrets;
     }
 }
