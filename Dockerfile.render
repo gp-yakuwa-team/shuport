@@ -23,6 +23,9 @@ RUN sed -ri -s 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 RUN a2enmod rewrite
 RUN printf '<Directory /var/www/html/public>\n\tAllowOverride All\n</Directory>\n' >> /etc/apache2/apache2.conf
 
+# Apache（prefork）のプロセスの数を絞る（DB の接続の数を抑えるため）
+COPY docker/apache-mpm-prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
+
 WORKDIR /var/www/html
 COPY . /var/www/html
 

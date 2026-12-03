@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -42,13 +43,18 @@ class WorkersAiApiService
         $accountId = (string) config('ai.workers_ai.account_id');
         $model = (string) config('ai.workers_ai.model');
 
-        $response = Http::withToken((string) config('ai.workers_ai.api_token'))
-            ->timeout($timeoutSeconds ?? 30)
-            ->post("https://api.cloudflare.com/client/v4/accounts/{$accountId}/ai/run/{$model}", [
-                'messages' => [
-                    ['role' => 'user', 'content' => $prompt],
-                ],
-            ]);
+        // 時間切れなどの接続エラーも AI の失敗として扱う（GeminiApiService と同じ）
+        try {
+            $response = Http::withToken((string) config('ai.workers_ai.api_token'))
+                ->timeout($timeoutSeconds ?? 30)
+                ->post("https://api.cloudflare.com/client/v4/accounts/{$accountId}/ai/run/{$model}", [
+                    'messages' => [
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                ]);
+        } catch (ConnectionException) {
+            throw new AiServiceException('Workers AI request could not be completed (connection or timeout).', 0);
+        }
 
         if ($response->failed()) {
             throw new AiServiceException("Workers AI request failed with status {$response->status()}.");

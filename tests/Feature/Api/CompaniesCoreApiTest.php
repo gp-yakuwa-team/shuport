@@ -157,6 +157,39 @@ class CompaniesCoreApiTest extends TestCase
         $response->assertJsonPath('company_id', $company->id);
     }
 
+    public function test_store_duplicate_in_other_notation_returns_409(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId, '株式会社テスト');
+
+        // 名寄せ（DB定義書 v8）のあとで同じ名前になるものは二重登録
+        $response = $this->postJson('/api/v1/companies', [
+            'name' => 'テスト ㈱',
+            'industry' => '商社',
+        ], $this->headers($this->userId));
+
+        $response->assertStatus(409);
+        $response->assertJsonPath('company_id', $company->id);
+    }
+
+    public function test_store_keeps_entered_company_name(): void
+    {
+        $this->geminiAvailable();
+
+        $response = $this->postJson('/api/v1/companies', [
+            'name' => '　ＡＢＣテック株式会社 ',
+            'industry' => 'IT・ソフトウェア・通信',
+        ], $this->headers($this->userId));
+
+        // 画面に出す企業名は入力のまま（前後の空白だけ取る）、名寄せ企業名は別に持つ
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.name', 'ＡＢＣテック株式会社');
+        $this->assertDatabaseHas('companies', [
+            'company_name' => 'ＡＢＣテック株式会社',
+            'normalized_company_name' => 'abcテック',
+        ]);
+    }
+
     public function test_store_at_research_limit_registers_only(): void
     {
         $this->geminiAvailable();
