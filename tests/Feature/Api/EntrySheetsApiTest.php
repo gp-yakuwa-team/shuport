@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\EntrySheet;
+use App\Models\EsAnswer;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -198,6 +199,150 @@ class EntrySheetsApiTest extends TestCase
         $dup['questions'][1]['order'] = 1;
 
         $this->postJson('/api/v1/entry-sheets', $dup, $this->headers($this->userId))->assertStatus(422);
+    }
+
+    public function test_api_25_replaces_questions_and_returns_api_24_shape(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '旧タイトル']);
+        $keptAnswer = EsAnswer::create([
+            'entry_sheet_id' => $entrySheet->id,
+            'item_type' => '自己PR',
+            'question' => '旧設問',
+            'answer' => '旧回答',
+            'max_chars' => 100,
+            'sort_order' => 1,
+            'ai_draft' => '旧初案',
+        ]);
+        $removedAnswer = EsAnswer::create([
+            'entry_sheet_id' => $entrySheet->id,
+            'item_type' => 'ガクチカ',
+            'question' => '削除する設問',
+            'max_chars' => 200,
+            'sort_order' => 2,
+        ]);
+
+        $response = $this->putJson("/api/v1/entry-sheets/{$entrySheet->id}", [
+            'title' => '更新後タイトル',
+            'questions' => [
+                [
+                    'id' => $keptAnswer->id,
+                    'type' => 'self_pr',
+                    'question_text' => '更新後の設問',
+                    'answer' => '😀😀',
+                    'ai_draft' => null,
+                    'max_chars' => 2,
+                    'order' => 2,
+                ],
+                [
+                    'id' => null,
+                    'type' => 'motivation',
+                    'question_text' => '志望動機',
+                    'answer' => null,
+                    'ai_draft' => '採用した初案',
+                    'max_chars' => 400,
+                    'order' => 1,
+                ],
+            ],
+        ], $this->headers($this->userId));
+
+        $response->assertOk();
+        $response->assertJsonPath('data.id', $entrySheet->id);
+        $response->assertJsonPath('data.company_id', $this->companyId);
+        $response->assertJsonPath('data.company_name', '株式会社テスト');
+        $response->assertJsonPath('data.industry', 'IT・ソフトウェア・通信');
+        $response->assertJsonPath('data.title', '更新後タイトル');
+        $response->assertJsonPath('data.questions.0.type', 'motivation');
+        $response->assertJsonPath('data.questions.0.question_text', '志望動機');
+        $response->assertJsonPath('data.questions.1.id', $keptAnswer->id);
+        $response->assertJsonPath('data.questions.1.type', 'self_pr');
+        $response->assertJsonPath('data.questions.1.answer', '😀😀');
+        $response->assertJsonPath('data.questions.1.ai_draft', null);
+
+        $this->assertDatabaseHas('es_answers', [
+            'id' => $keptAnswer->id,
+            'entry_sheet_id' => $entrySheet->id,
+            'question' => '更新後の設問',
+            'sort_order' => 2,
+        ]);
+        $this->assertDatabaseMissing('es_answers', ['id' => $removedAnswer->id]);
+        $this->assertSame(2, EsAnswer::query()->where('entry_sheet_id', $entrySheet->id)->count());
+    }
+
+    public function test_api_25_rejects_invalid_question_data(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '編集対象']);
+        $question = [
+            'id' => null,
+            'type' => 'self_pr',
+            'question_text' => '自己PR',
+            'answer' => null,
+            'ai_draft' => null,
+            'max_chars' => 100,
+            'order' => 1,
+        ];
+        $url = "/api/v1/entry-sheets/{$entrySheet->id}";
+        $headers = $this->headers($this->userId);
+
+        $tooMany = array_fill(0, 31, $question);
+        foreach ($tooMany as $index => &$item) {
+            $item['order'] = $index + 1;
+        }
+        unset($item);
+        $this->putJson($url, ['title' => '編集対象', 'questions' => $tooMany], $headers)->assertStatus(422);
+
+        foreach ([0, 2001] as $maxChars) {
+            $invalid = $question;
+            $invalid['max_chars'] = $maxChars;
+            $this->putJson($url, ['title' => '編集対象', 'questions' => [$invalid]], $headers)->assertStatus(422);
+        }
+
+        $tooLong = $question;
+        $tooLong['max_chars'] = 2;
+        $tooLong['answer'] = '😀😀😀';
+        $this->putJson($url, ['title' => '編集対象', 'questions' => [$tooLong]], $headers)->assertStatus(422);
+
+        $duplicateQuestion = $question;
+        $duplicateQuestion['type'] = 'gakuchika';
+        $duplicateOrder = [$question, $duplicateQuestion];
+        $this->putJson($url, ['title' => '編集対象', 'questions' => $duplicateOrder], $headers)->assertStatus(422);
+
+        $existingAnswer = EsAnswer::create([
+            'entry_sheet_id' => $entrySheet->id,
+            'item_type' => '自己PR',
+            'question' => '既存設問',
+            'max_chars' => 100,
+            'sort_order' => 1,
+        ]);
+        $duplicateId = $question;
+        $duplicateId['id'] = $existingAnswer->id;
+        $duplicateIds = [$duplicateId, $duplicateId];
+        $duplicateIds[1]['type'] = 'gakuchika';
+        $duplicateIds[1]['order'] = 2;
+        $this->putJson($url, ['title' => '編集対象', 'questions' => $duplicateIds], $headers)->assertStatus(422);
+
+        $unknownId = $question;
+        $unknownId['id'] = (string) Str::uuid();
+        $this->putJson($url, ['title' => '編集対象', 'questions' => [$unknownId]], $headers)->assertStatus(422);
+    }
+
+    public function test_api_25_for_other_users_entry_sheet_is_404(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->otherCompanyId, 'title' => '他人のES']);
+
+        $response = $this->putJson("/api/v1/entry-sheets/{$entrySheet->id}", [
+            'title' => '更新不可',
+            'questions' => [[
+                'id' => null,
+                'type' => 'self_pr',
+                'question_text' => '自己PR',
+                'answer' => null,
+                'ai_draft' => null,
+                'max_chars' => 100,
+                'order' => 1,
+            ]],
+        ], $this->headers($this->userId));
+
+        $response->assertStatus(404);
     }
 
     public function test_generate_starts_and_conflicts_while_in_flight(): void

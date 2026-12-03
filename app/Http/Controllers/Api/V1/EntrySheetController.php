@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreEntrySheetRequest;
+use App\Http\Requests\Api\V1\UpdateEntrySheetRequest;
 use App\Jobs\AiJobBase;
 use App\Jobs\GenerateEsDraftJob;
 use App\Jobs\ResearchCompanyJob;
@@ -147,11 +148,72 @@ class EntrySheetController extends Controller
     /**
      * API-25 ES保存: ES名、設問の追加・削除・並べ替え、回答を保存する
      * （AIの初案の採用・破棄の結果を含む）。設問は最大30件、最大文字数は2,000まで（サーバー側で確認）。
-     * ※ 付録A A.4 の記入後に作る（決定24・AGENTS.md）。受け口のみ。
      */
-    public function update(Request $request): JsonResponse
+    public function update(UpdateEntrySheetRequest $request, string $entrySheetId): JsonResponse
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $user = $request->user();
+
+        $entrySheet = EntrySheet::query()
+            ->where('id', $entrySheetId)
+            ->whereHas('company', fn ($q) => $q->where('user_id', $user->id))
+            ->first();
+
+        if ($entrySheet === null) {
+            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        }
+
+        $questions = $request->validated('questions');
+        $existingAnswerIds = $entrySheet->answers()->pluck('id')->all();
+        $submittedAnswerIds = [];
+
+        foreach ($questions as $index => $question) {
+            $answer = $question['answer'] ?? null;
+            if ($answer !== null && mb_strlen($answer, 'UTF-8') > (int) $question['max_chars']) {
+                return ProblemDetails::response(422, '回答が最大文字数を超えています', $request);
+            }
+
+            $answerId = $question['id'] ?? null;
+            if ($answerId !== null && ! in_array($answerId, $existingAnswerIds, true)) {
+                return ProblemDetails::response(422, '設問IDが不正です', $request);
+            }
+
+            if ($answerId !== null) {
+                $submittedAnswerIds[] = $answerId;
+            }
+
+            $questions[$index]['answer'] = $answer === '' ? null : $answer;
+        }
+
+        DB::transaction(function () use ($entrySheet, $request, $questions, $submittedAnswerIds): void {
+            $entrySheet->title = $request->validated('title');
+            $entrySheet->save();
+
+            $entrySheet->answers()->whereNotIn('id', $submittedAnswerIds)->delete();
+
+            foreach ($questions as $question) {
+                $answerId = $question['id'] ?? null;
+                $values = [
+                    'item_type' => EsAnswer::ITEM_TYPES[$question['type']],
+                    'question' => $question['question_text'],
+                    'max_chars' => (int) $question['max_chars'],
+                    'answer' => $question['answer'] ?? null,
+                    'ai_draft' => $question['ai_draft'] ?? null,
+                    'sort_order' => (int) $question['order'],
+                ];
+
+                if ($answerId === null) {
+                    $entrySheet->answers()->create($values);
+
+                    continue;
+                }
+
+                $entrySheet->answers()->whereKey($answerId)->update($values);
+            }
+        });
+
+        $entrySheet->refresh();
+
+        return response()->json(['data' => $this->toApiArray($entrySheet)]);
     }
 
     /**
