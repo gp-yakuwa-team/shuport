@@ -1,0 +1,47 @@
+version: "3"
+
+# APP_SERVER=octane のときに、docker/start-production.sh が `rr serve -c .rr.yaml` で使う設定。
+# php artisan octane:start は使わない（起動の引数 -o で http の設定を上書きし、
+# この下の http の設定が効かなくなるため）。設定はすべてこのファイルに書く。
+
+server:
+  # Laravel Octane の RoadRunner 用のワーカー（リクエストごとの初期化は config/octane.php の listeners）
+  command: "php /var/www/html/vendor/bin/roadrunner-worker"
+  env:
+    APP_BASE_PATH: "/var/www/html"
+    LARAVEL_OCTANE: "1"
+
+http:
+  # Render の設定を変えないよう、Apache と同じ 80 番で待ち受ける
+  address: "0.0.0.0:80"
+  # 本番の Apache と同じく圧縮する。gzip を static より前に置き、静的ファイルも圧縮する
+  middleware: ["gzip", "static"]
+  pool:
+    # ワーカーは3つに固定し、500回ごとに入れ替える
+    num_workers: 3
+    max_jobs: 500
+    supervisor:
+      # 1つのリクエストの上限（Octane の既定の max_execution_time と同じ）
+      exec_ttl: 30s
+      # MB。超えたワーカーは入れ替える（手元の測定で見直す）
+      max_worker_memory: 128
+  static:
+    dir: "/var/www/html/public"
+    forbid: [".php", ".htaccess"]
+    # ビルド済みの JS・CSS・フォントだけを RoadRunner が返し、1年・immutable を付ける
+    # （Apache の docker/apache-static-cache.conf と同じ範囲。それ以外は Laravel に渡す）
+    prefixes: ["/build/assets/"]
+    calculate_etag: true
+    weak: false
+    response:
+      Cache-Control: "public, max-age=31536000, immutable"
+
+# rr reset・rr workers などに使う。外から見えないよう 127.0.0.1 にする
+rpc:
+  listen: "tcp://127.0.0.1:6001"
+
+logs:
+  mode: production
+  level: warn
+  output: stdout
+  encoding: json
