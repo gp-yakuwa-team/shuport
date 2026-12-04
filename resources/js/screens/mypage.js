@@ -15,6 +15,8 @@ const MAX_EDUCATIONS = 10;
 const MIN_MONTH_YEAR = 1900;
 const MAX_MONTH_YEAR = 2100;
 const TEXTAREA_AUTO_GROW_LIMIT = 500;
+const EDUCATION_TYPES = ['入学', '卒業', '卒業見込み', '中退'];
+const QUALIFICATION_STATUSES = ['合格', '認定', '取得', 'その他'];
 
 const INPUT_CLS =
     'mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
@@ -25,15 +27,12 @@ const TEXTAREA_CLS =
 const ROW_CLS = 'grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2';
 const COPY_BUTTON_CLS =
     'flex h-space-8 w-space-8 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
-const monthPickerSync = new WeakMap();
 const autoResizeTextareas = new WeakSet();
 const textareaMaxHeightCache = new WeakMap();
+const monthPickerSync = new WeakMap();
 
-let monthPickerId = 0;
 let copyFieldId = 0;
 let selectFieldId = 0;
-let activeMonthPicker;
-let monthPickerDismissalBound = false;
 
 function el(tag, attrs = {}) {
     const node = document.createElement(tag);
@@ -189,22 +188,300 @@ function createCopyButton(input, labelText) {
     return button;
 }
 
-function bindMonthPickerDismissal() {
-    if (monthPickerDismissalBound) return;
-    monthPickerDismissalBound = true;
+function createEditableCombobox(
+    options,
+    labelText,
+    value = '',
+    {
+        placeholder = '入力または選択',
+        controlClass = 'relative mt-space-2',
+        onSelect,
+        numericMaxLength,
+        numericMinValue,
+        numericMaxValue,
+        allowLeadingZero = false,
+        initialScrollValue,
+        unitSuffix,
+        readOnly = false,
+        editableOnlyForOption,
+        clearValueForOption,
+        preferBelow = false,
+    } = {},
+) {
+    const optionItems = options.map((option) =>
+        typeof option === 'string' ? { label: option, value: option } : option,
+    );
+    const control = el('div', { class: controlClass });
+    const listId = `mypage-combobox-list-${++selectFieldId}`;
+    const input = el('input', {
+        type: 'text',
+        role: 'combobox',
+        'aria-label': labelText,
+        'aria-autocomplete': 'list',
+        'aria-expanded': 'false',
+        'aria-controls': listId,
+        placeholder,
+        class: `${MONTH_CONTROL_CLS} block w-full pr-space-8`,
+    });
+    if (numericMaxLength) {
+        input.inputMode = 'numeric';
+        input.maxLength = numericMaxLength;
+        input.addEventListener('beforeinput', (event) => {
+            if (event.data !== null && !/^\d*$/.test(event.data)) {
+                event.preventDefault();
+                return;
+            }
 
-    document.addEventListener('click', (event) => {
-        if (activeMonthPicker && !activeMonthPicker.container.contains(event.target)) {
-            activeMonthPicker.close();
-            activeMonthPicker = null;
+            if (event.data !== null && (numericMinValue !== undefined || numericMaxValue !== undefined)) {
+                const start = input.selectionStart ?? input.value.length;
+                const end = input.selectionEnd ?? start;
+                const digits = input.value.replace(/\D/g, '');
+                const digitStart = input.value.slice(0, start).replace(/\D/g, '').length;
+                const digitEnd = input.value.slice(0, end).replace(/\D/g, '').length;
+                const nextValue =
+                    digits.slice(0, digitStart) + event.data + digits.slice(digitEnd);
+
+                const isAllowedPrefix = allowLeadingZero && nextValue === '0';
+                if (nextValue !== '' && !isAllowedPrefix) {
+                    const number = Number(nextValue);
+                    if (
+                        (numericMinValue !== undefined && number < numericMinValue) ||
+                        (numericMaxValue !== undefined && number > numericMaxValue)
+                    ) {
+                        event.preventDefault();
+                    }
+                }
+            }
+        });
+    }
+    let selectedOption = optionItems.find((option) => option.value === value || option.label === value) ?? null;
+    let otherOptionSelected =
+        editableOnlyForOption !== undefined && selectedOption?.value === editableOnlyForOption;
+    input.value = selectedOption?.label ?? value;
+    input.readOnly = readOnly && !otherOptionSelected;
+    input.dataset.selectionValid = String(value === '' || selectedOption !== null);
+
+    const toggle = el('button', {
+        type: 'button',
+        'aria-label': `${labelText}の候補を表示`,
+        class: 'absolute right-space-2 top-1/2 flex h-space-8 w-space-8 -translate-y-1/2 items-center justify-center',
+    });
+    toggle.append(createChevron(''));
+
+    const list = el('div', {
+        id: listId,
+        role: 'listbox',
+        'aria-label': `${labelText}の候補`,
+        class: 'absolute left-0 top-full z-20 mt-space-1 max-h-48 w-full overflow-y-auto rounded-md border border-border bg-bg-surface shadow-md',
+    });
+    list.hidden = true;
+
+    let filteredOptions = [];
+    let applyingSelection = false;
+    let lastAcceptedValue = input.value;
+
+    function closeList() {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+    }
+
+    function chooseOption(option) {
+        selectedOption = option;
+        otherOptionSelected =
+            editableOnlyForOption !== undefined && option.value === editableOnlyForOption;
+        input.readOnly = readOnly && !otherOptionSelected;
+        input.dataset.selectionValid = 'true';
+        input.value = option.value === clearValueForOption ? '' : option.label;
+        lastAcceptedValue = input.value;
+        applyingSelection = true;
+        onSelect?.(option.value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        applyingSelection = false;
+        closeList();
+        input.focus();
+    }
+
+    function renderOptions(search = input.value) {
+        const query = search.trim().toLocaleLowerCase();
+        filteredOptions = optionItems.filter((option) =>
+            option.label.toLocaleLowerCase().includes(query) ||
+            option.value.toLocaleLowerCase().includes(query),
+        );
+        list.replaceChildren();
+
+        filteredOptions.forEach((option) => {
+            const selected = option.value === selectedOption?.value;
+            const optionButton = el('button', {
+                type: 'button',
+                role: 'option',
+                tabindex: '-1',
+                'aria-selected': String(selected),
+                class: `block w-full px-space-3 py-space-1 text-left text-body font-normal text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-focus-ring ${selected ? 'bg-selected-bg text-brand-main' : ''}`,
+            });
+            optionButton.textContent = option.label;
+            optionButton.addEventListener('pointerdown', (event) => event.preventDefault());
+            optionButton.addEventListener('click', () => chooseOption(option));
+            list.append(optionButton);
+        });
+
+        list.hidden = filteredOptions.length === 0;
+        if (!list.hidden) {
+            list.style.removeProperty('max-height');
+            const controlRect = control.getBoundingClientRect();
+            const listHeight = list.getBoundingClientRect().height;
+            const availableAbove = Math.max(0, controlRect.top - 4);
+            const availableBelow = Math.max(0, window.innerHeight - controlRect.bottom - 4);
+            const opensAbove =
+                !preferBelow &&
+                availableBelow < listHeight &&
+                (availableAbove >= listHeight || availableAbove > availableBelow);
+            const availableSpace = opensAbove ? availableAbove : availableBelow;
+
+            list.classList.toggle('top-full', !opensAbove);
+            list.classList.toggle('mt-space-1', !opensAbove);
+            list.classList.toggle('bottom-full', opensAbove);
+            list.classList.toggle('mb-space-1', opensAbove);
+            if (availableSpace < listHeight) {
+                list.style.maxHeight = `${availableSpace}px`;
+            }
+        }
+        input.setAttribute('aria-expanded', String(!list.hidden));
+        if (query === '') {
+            const initialScrollIndex = filteredOptions.findIndex(
+                (option) => option.value === initialScrollValue,
+            );
+            const options = list.querySelectorAll('[role="option"]');
+            if (initialScrollIndex >= 0) {
+                list.scrollTop = options[initialScrollIndex].offsetTop;
+            } else {
+                list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+            }
+        }
+    }
+
+    input.addEventListener('focus', () => renderOptions(initialScrollValue ? '' : undefined));
+    input.addEventListener('input', () => {
+        if (applyingSelection) return;
+
+        if (numericMaxLength) {
+            input.value = input.value.replace(/\D/g, '').slice(0, numericMaxLength);
+
+            const isAllowedPrefix = allowLeadingZero && input.value === '0';
+            if (input.value !== '' && !isAllowedPrefix) {
+                const number = Number(input.value);
+                if (
+                    (numericMinValue !== undefined && number < numericMinValue) ||
+                    (numericMaxValue !== undefined && number > numericMaxValue)
+                ) {
+                    input.value = lastAcceptedValue;
+                    return;
+                }
+            }
+
+            lastAcceptedValue = input.value;
+        }
+
+        const query = input.value.trim().toLocaleLowerCase();
+        const exactOption = optionItems.find((option) =>
+            option.label.toLocaleLowerCase() === query ||
+            option.value.toLocaleLowerCase() === query,
+        );
+        if (exactOption) {
+            chooseOption(exactOption);
+            return;
+        }
+
+        selectedOption = null;
+        input.dataset.selectionValid = String(input.value.trim() === '');
+        onSelect?.(null);
+        renderOptions();
+    });
+    input.addEventListener('blur', () => {
+        window.setTimeout(() => {
+            if (!control.contains(document.activeElement)) closeList();
+        }, 0);
+    });
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Backspace' && unitSuffix && input.value.endsWith(unitSuffix)) {
+            const suffixStart = input.value.length - unitSuffix.length;
+            const caretAtEnd =
+                input.selectionStart === input.value.length &&
+                input.selectionEnd === input.value.length;
+            const suffixSelected =
+                input.selectionStart === suffixStart &&
+                input.selectionEnd === input.value.length;
+            if (caretAtEnd || suffixSelected) {
+                event.preventDefault();
+                input.value = input.value.slice(0, suffixStart);
+                lastAcceptedValue = input.value;
+                renderOptions(input.value);
+                return;
+            }
+        }
+
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (list.hidden) renderOptions('');
+            list.querySelector('button[role="option"]')?.focus();
+        } else if (event.key === 'Escape') {
+            closeList();
+        } else if (event.key === 'Enter' && !list.hidden) {
+            const query = input.value.trim().toLocaleLowerCase();
+            const exactOption = optionItems.find(
+                (option) =>
+                    option.label.toLocaleLowerCase() === query ||
+                    option.value.toLocaleLowerCase() === query,
+            );
+            const option = exactOption ?? (filteredOptions.length === 1 ? filteredOptions[0] : null);
+            if (option) {
+                event.preventDefault();
+                chooseOption(option);
+            }
         }
     });
-}
+    list.addEventListener('keydown', (event) => {
+        const optionButtons = [...list.querySelectorAll('button[role="option"]')];
+        const currentIndex = optionButtons.indexOf(document.activeElement);
+        let nextIndex;
+        if (event.key === 'ArrowDown') {
+            nextIndex = Math.min(optionButtons.length - 1, currentIndex + 1);
+        } else if (event.key === 'ArrowUp') {
+            nextIndex = Math.max(0, currentIndex - 1);
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeList();
+            input.focus();
+        }
+        if (nextIndex !== undefined) {
+            event.preventDefault();
+            optionButtons[nextIndex]?.focus();
+        }
+    });
+    toggle.addEventListener('click', () => {
+        const shouldOpen = list.hidden;
+        input.focus();
+        if (shouldOpen) renderOptions('');
+        else closeList();
+    });
 
-function closeActiveMonthPicker() {
-    if (!activeMonthPicker) return;
-    activeMonthPicker.close();
-    activeMonthPicker = null;
+    control.append(input, toggle, list);
+    return {
+        control,
+        input,
+        setValue(nextValue) {
+            selectedOption = optionItems.find(
+                (option) => option.value === nextValue || option.label === nextValue,
+            ) ?? null;
+            otherOptionSelected =
+                editableOnlyForOption !== undefined &&
+                selectedOption?.value === editableOnlyForOption;
+            input.value = selectedOption?.label ?? nextValue;
+            input.readOnly = readOnly && !otherOptionSelected;
+            lastAcceptedValue = input.value;
+            input.dataset.selectionValid = String(nextValue === '' || selectedOption !== null);
+        },
+    };
 }
 
 function setMonthInputValue(input, value) {
@@ -212,183 +489,159 @@ function setMonthInputValue(input, value) {
     monthPickerSync.get(input)?.sync();
 }
 
-function initializeMonthPicker(input, labelText) {
+function initializeMonthPicker(input, labelText, { preferBelow = false } = {}) {
     if (monthPickerSync.has(input)) return;
 
-    bindMonthPickerDismissal();
-
-    const picker = el('div', { class: 'relative mt-space-2 flex w-full gap-space-2' });
-    const yearButton = el('button', {
-        type: 'button',
-        'aria-haspopup': 'listbox',
-        'aria-expanded': 'false',
-        'aria-label': `${labelText}の年を選択`,
-        class: `${MONTH_CONTROL_CLS} flex-1`,
+    const picker = el('div', {
+        class: 'relative mt-space-2 flex w-full gap-space-2 month-picker',
+        'data-valid': 'true',
     });
-    const yearText = el('span');
-    const chevron = createChevron('');
-    yearButton.append(yearText, chevron);
-
-    const monthSelect = el('select', {
-        'aria-label': `${labelText}の月を選択`,
-        class: `${MONTH_CONTROL_CLS} w-full appearance-none pr-space-8`,
-    });
-    const monthControl = el('div', { class: 'relative flex-1' });
-    monthControl.append(
-        monthSelect,
-        createChevron('pointer-events-none absolute right-space-3 top-1/2 -translate-y-1/2'),
+    const currentYear = Math.min(
+        Math.max(new Date().getFullYear(), MIN_MONTH_YEAR),
+        MAX_MONTH_YEAR,
     );
-    monthSelect.add(new Option('月を選択', ''));
-    for (let month = 1; month <= 12; month += 1) {
-        const value = String(month).padStart(2, '0');
-        monthSelect.add(new Option(`${value}月`, value));
-    }
-
-    const listId = `month-year-list-${++monthPickerId}`;
-    yearButton.setAttribute('aria-controls', listId);
-    const yearList = el('div', {
-        id: listId,
-        role: 'listbox',
-        'aria-label': `${labelText}の年`,
-        class: 'absolute left-0 top-full z-20 mt-space-1 max-h-48 w-1/2 overflow-y-auto rounded-md border border-border bg-bg-surface shadow-md',
+    const years = Array.from(
+        { length: MAX_MONTH_YEAR - MIN_MONTH_YEAR + 1 },
+        (_, index) => MAX_MONTH_YEAR - index,
+    );
+    const yearOptions = years.map((year) => {
+        const value = String(year);
+        return { label: `${value}年`, value };
     });
-    yearList.hidden = true;
-
+    const monthOptions = Array.from({ length: 12 }, (_, index) => {
+        const month = String(index + 1).padStart(2, '0');
+        return { label: `${month}月`, value: month };
+    });
     let selectedYear = null;
     let selectedMonth = '';
-    const yearOptions = [];
 
-    for (let year = MAX_MONTH_YEAR; year >= MIN_MONTH_YEAR; year -= 1) {
-        const option = el('button', {
-            type: 'button',
-            role: 'option',
-            tabindex: '-1',
-            'aria-selected': 'false',
-            class: 'block w-full px-space-3 py-space-1 text-left text-body font-normal text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-focus-ring',
-        });
-        option.textContent = `${year}年`;
-        option.dataset.year = String(year);
-        option.addEventListener('click', () => {
-            selectedYear = year;
+    const year = createEditableCombobox(yearOptions, `${labelText}の年を選択`, '', {
+        placeholder: '年を選択',
+        controlClass: 'relative min-w-0 flex-1',
+        numericMaxLength: 4,
+        initialScrollValue: String(currentYear),
+        unitSuffix: '年',
+        preferBelow,
+        onSelect(value) {
+            selectedYear = value ? Number(value) : null;
             commit();
-            closeMenu();
-            yearButton.focus();
-        });
-        yearList.append(option);
-        yearOptions.push({ year, button: option });
-    }
+        },
+    });
+    const month = createEditableCombobox(monthOptions, `${labelText}の月を選択`, '', {
+        placeholder: '月を選択',
+        controlClass: 'relative min-w-0 flex-1',
+        numericMaxLength: 2,
+        numericMinValue: 1,
+        numericMaxValue: 12,
+        allowLeadingZero: true,
+        unitSuffix: '月',
+        preferBelow,
+        onSelect(value) {
+            selectedMonth = value ?? '';
+            commit();
+        },
+    });
+    month.input.addEventListener('blur', () => {
+        if (month.input.value === '0') {
+            month.input.value = '';
+            month.input.dispatchEvent(new Event('input', { bubbles: true }));
+        } else if (/^[1-9]$/.test(month.input.value)) {
+            selectedMonth = month.input.value.padStart(2, '0');
+            month.setValue(selectedMonth);
+            commit();
+        }
+    });
 
-    function renderSelection() {
-        yearText.textContent = selectedYear ? `${selectedYear}年` : '年を選択';
-        monthSelect.value = selectedMonth;
-        yearOptions.forEach(({ year, button }) => {
-            const selected = year === selectedYear;
-            button.setAttribute('aria-selected', String(selected));
-            button.classList.toggle('bg-selected-bg', selected);
-            button.classList.toggle('text-brand-main', selected);
-        });
-    }
-
-    function syncFromInput() {
-        const [year, month] = input.value.split('-');
-        selectedYear = year ? Number(year) : null;
-        selectedMonth = month ?? '';
-        renderSelection();
+    function updateValidity() {
+        const noDateParts = year.input.value.trim() === '' && month.input.value.trim() === '';
+        const completeDate = selectedYear !== null && selectedMonth !== '';
+        picker.dataset.valid = String(
+            noDateParts ||
+            (completeDate &&
+                year.input.dataset.selectionValid === 'true' &&
+                month.input.dataset.selectionValid === 'true'),
+        );
     }
 
     function commit() {
-        input.value = selectedYear && selectedMonth
+        input.value = selectedYear !== null && selectedMonth !== ''
             ? `${selectedYear}-${selectedMonth}`
             : '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        renderSelection();
+        updateValidity();
     }
 
-    function closeMenu() {
-        yearList.hidden = true;
-        yearButton.setAttribute('aria-expanded', 'false');
-        if (activeMonthPicker?.container === picker) {
-            activeMonthPicker = null;
-        }
+    function syncFromInput() {
+        const [yearValue, monthValue] = input.value.split('-');
+        selectedYear = yearValue ? Number(yearValue) : null;
+        selectedMonth = monthValue ?? '';
+        year.setValue(yearValue ?? '');
+        month.setValue(monthValue ?? '');
+        updateValidity();
     }
-
-    function openMenu() {
-        closeActiveMonthPicker();
-        yearList.hidden = false;
-        yearButton.setAttribute('aria-expanded', 'true');
-        const currentYear = Math.min(
-            MAX_MONTH_YEAR,
-            Math.max(MIN_MONTH_YEAR, new Date().getFullYear()),
-        );
-        const currentOption = yearOptions.find(({ year }) => year === currentYear)?.button;
-        if (currentOption) {
-            yearList.scrollTop = currentOption.offsetTop;
-            currentOption.focus({ preventScroll: true });
-        }
-        activeMonthPicker = { container: picker, close: closeMenu };
-    }
-
-    yearButton.addEventListener('click', () => {
-        if (yearList.hidden) {
-            openMenu();
-        } else {
-            closeMenu();
-        }
-    });
-    monthSelect.addEventListener('focus', closeMenu);
-    monthSelect.addEventListener('change', () => {
-        selectedMonth = monthSelect.value;
-        commit();
-    });
-    yearList.addEventListener('keydown', (event) => {
-        const currentIndex = yearOptions.findIndex(({ button }) => button === event.target);
-        let nextIndex;
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closeMenu();
-            yearButton.focus();
-        } else if (event.key === 'ArrowDown') {
-            nextIndex = Math.min(yearOptions.length - 1, currentIndex + 1);
-        } else if (event.key === 'ArrowUp') {
-            nextIndex = Math.max(0, currentIndex - 1);
-        } else if (event.key === 'Home') {
-            nextIndex = 0;
-        } else if (event.key === 'End') {
-            nextIndex = yearOptions.length - 1;
-        }
-        if (nextIndex !== undefined) {
-            event.preventDefault();
-            yearOptions[nextIndex].button.focus();
-        }
-    });
 
     input.hidden = true;
     input.after(picker);
-    picker.append(yearButton, yearList, monthControl);
+    picker.append(year.control, month.control);
     monthPickerSync.set(input, { sync: syncFromInput });
     syncFromInput();
 }
 
-function initializeMonthPickers(container) {
+function initializeMonthPickers(container, options = {}) {
     container.querySelectorAll('input[type="month"]').forEach((input) => {
         const labelText =
             input.getAttribute('aria-label') ??
             input.closest('fieldset')?.querySelector('legend')?.textContent?.trim() ??
             '年月';
-        initializeMonthPicker(input, labelText);
+        initializeMonthPicker(input, labelText, options);
     });
 }
 
-function labeledInput(labelText, input) {
+function labeledCombobox(labelText, combobox) {
+    const wrap = el('div', { class: 'min-w-0' });
+    const inputId = `mypage-combobox-${++selectFieldId}`;
+    const label = el('label', {
+        for: inputId,
+        class: 'block text-caption font-bold text-text-secondary',
+    });
+    label.textContent = labelText;
+    combobox.input.id = inputId;
+    wrap.append(label, combobox.control);
+    return wrap;
+}
+
+function qualificationStatusField(value = '') {
+    const combobox = createEditableCombobox(
+        QUALIFICATION_STATUSES,
+        '資格の状態',
+        value,
+        {
+            placeholder: '選択してください',
+            controlClass: 'relative mt-space-2',
+            readOnly: true,
+            editableOnlyForOption: 'その他',
+            clearValueForOption: 'その他',
+            preferBelow: true,
+        },
+    );
+    const field = labeledCombobox('状態', combobox);
+    field.classList.add('w-full', 'sm:w-40', 'sm:flex-none');
+    return field;
+}
+
+function labeledInput(labelText, input, { preferBelow = false } = {}) {
     if (input.type === 'month') {
         const fieldset = el('fieldset', { class: 'min-w-0' });
         const legend = el('legend', {
             class: 'block text-caption font-bold text-text-secondary',
         });
         legend.textContent = labelText;
+        input.setAttribute('aria-label', labelText);
+        input.min = input.min || `${MIN_MONTH_YEAR}-01`;
+        input.max = input.max || `${MAX_MONTH_YEAR}-12`;
         fieldset.append(legend, input);
-        initializeMonthPicker(input, labelText);
+        initializeMonthPicker(input, labelText, { preferBelow });
         return fieldset;
     }
 
@@ -480,6 +733,17 @@ export function initializeEducationRows(educations) {
     if (!educationRows) {
         const educationBox = document.getElementById('educations');
         initializeMonthPickers(educationBox);
+        const initialTypeSelect = educationBox.querySelector('select[data-field="education_type"]');
+        if (initialTypeSelect) {
+            const educationType = createEditableCombobox(
+                EDUCATION_TYPES,
+                '学歴の区分',
+                initialTypeSelect.value,
+                { placeholder: '選択してください', readOnly: true },
+            );
+            educationType.input.dataset.field = 'education_type';
+            initialTypeSelect.replaceWith(educationType.control);
+        }
 
         function updateEducationButtons() {
             const rows = [...educationBox.querySelectorAll('.education-row')];
@@ -538,15 +802,23 @@ export function initializeEducationRows(educations) {
             const enrollment = el('input', { type: 'month', class: INPUT_CLS });
             enrollment.value = item.enrollment_ym ?? '';
             enrollment.dataset.field = 'enrollment_ym';
-            const graduation = el('input', { type: 'month', class: INPUT_CLS });
+            const graduation = el('input', { type: 'hidden' });
             graduation.value = item.graduation_ym ?? '';
             graduation.dataset.field = 'graduation_ym';
+            const educationType = createEditableCombobox(
+                EDUCATION_TYPES,
+                '学歴の区分',
+                '',
+                { placeholder: '選択してください', readOnly: true },
+            );
+            educationType.input.dataset.field = 'education_type';
             const remove = profileRemoveButton(() => removeEducationRow(row), 'この学歴を削除');
             row.append(
                 labeledInput('学校名', school),
                 labeledInput('学部・学科', department),
-                labeledInput('入学年月', enrollment),
-                labeledInput('卒業・卒業見込年月', graduation),
+                labeledInput('年月', enrollment),
+                labeledCombobox('区分', educationType),
+                graduation,
                 remove,
             );
             educationBox.append(row);
@@ -587,7 +859,7 @@ export function initializeQualifications(qualifications, hasQualifications) {
     if (!qualificationsState) {
         const qualificationBox = document.getElementById('qualifications');
         const noQualifications = document.getElementById('has-qual-no');
-        initializeMonthPickers(qualificationBox);
+        initializeMonthPickers(qualificationBox, { preferBelow: true });
 
         function applyQualificationState() {
             qualificationBox.querySelectorAll('input, select, button').forEach((input) => {
@@ -599,6 +871,13 @@ export function initializeQualifications(qualifications, hasQualifications) {
         function fillQualificationRow(row, item = {}) {
             row.querySelector('[data-field="name"]').value = item.name ?? '';
             setMonthInputValue(row.querySelector('[data-field="acquired_ym"]'), item.acquired_ym ?? '');
+        }
+
+        function initializeQualificationStatus(row) {
+            const select = row.querySelector('[data-qualification-status]');
+            if (!select) return;
+
+            select.closest('fieldset').replaceWith(qualificationStatusField(select.value));
         }
 
         function addQualificationRow(item = {}) {
@@ -625,17 +904,20 @@ export function initializeQualifications(qualifications, hasQualifications) {
             }, 'この資格を削除');
             const nameField = labeledInput('資格名', name);
             nameField.classList.add('w-full', 'sm:flex-1');
-            const acquiredField = labeledInput('取得年月', acquired);
+            const statusField = qualificationStatusField();
+            const acquiredField = labeledInput('取得年月', acquired, { preferBelow: true });
             acquiredField.classList.add('w-full', 'sm:w-64', 'sm:flex-none');
             row.append(
                 nameField,
                 acquiredField,
+                statusField,
                 remove,
             );
             qualificationBox.append(row);
         }
 
         qualificationBox.querySelectorAll('.qualification-row').forEach((row) => {
+            initializeQualificationStatus(row);
             row.querySelector('[aria-label="この資格を削除"]').addEventListener('click', () => {
                 row.remove();
                 applyQualificationState();
@@ -733,10 +1015,17 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
     function addLinkRow(item = {}) {
         if (linksBox.children.length >= 5) return;
         const row = el('div', { class: `link-row relative ${ROW_CLS}` });
-        const kind = el('select', { class: INPUT_CLS, 'aria-label': 'リンクの種別' });
-        LINK_KINDS.forEach((linkKind) => kind.add(new Option(linkKind, linkKind)));
-        kind.value = item.kind ?? LINK_KINDS[0];
-        kind.dataset.field = 'kind';
+        const kind = createEditableCombobox(
+            LINK_KINDS,
+            'リンクの種別',
+            item.kind ?? LINK_KINDS[0],
+            {
+                readOnly: true,
+                editableOnlyForOption: 'その他',
+                clearValueForOption: 'その他',
+            },
+        );
+        kind.input.dataset.field = 'kind';
         const url = el('input', {
             type: 'text',
             inputmode: 'url',
@@ -746,7 +1035,7 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
         url.value = item.url ?? '';
         url.dataset.field = 'url';
         row.append(
-            labeledInput('種別', kind),
+            labeledCombobox('種別', kind),
             labeledInput('URL', url),
             profileRemoveButton(() => {
                 row.remove();
@@ -759,7 +1048,7 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
 
     function addFreeEntry(item = {}) {
         if (freeEntriesBox.children.length >= 5) return;
-        const row = el('div', { class: `free-row relative ${ROW_CLS}` });
+        const row = el('div', { class: 'free-row relative grid gap-space-3 rounded-md bg-bg-page p-space-3' });
         const title = el('input', {
             type: 'text',
             maxlength: LIMITS.freeTitle,
@@ -878,6 +1167,11 @@ export default async function init() {
         errorBox.hidden = true;
         saveComplete.hidden = true;
 
+        if ([...form.querySelectorAll('.month-picker')].some((picker) => picker.dataset.valid !== 'true')) {
+            showError('年月は年と月を選択または入力してください');
+            return;
+        }
+
         const academic = [...educationBox.querySelectorAll('.education-row')]
             .map((row) => valuesFromRow(row, ['school_name', 'department', 'enrollment_ym', 'graduation_ym']))
             .filter((row) => Object.values(row).some((value) => value.trim() !== ''))
@@ -887,6 +1181,15 @@ export default async function init() {
                 enrollment_ym: row.enrollment_ym || null,
                 graduation_ym: row.graduation_ym || null,
             }));
+        const hasInvalidEducationType = [...educationBox.querySelectorAll('.education-row')]
+            .some((row) => {
+                const value = row.querySelector('[data-field="education_type"]').value.trim();
+                return value !== '' && !EDUCATION_TYPES.includes(value);
+            });
+        if (hasInvalidEducationType) {
+            showError('区分は候補から選択してください');
+            return;
+        }
 
         let qualificationRows = [...qualificationBox.querySelectorAll('.qualification-row')]
             .map((row) => valuesFromRow(row, ['name', 'acquired_ym']));
@@ -925,6 +1228,10 @@ export default async function init() {
             .map((row) => valuesFromRow(row, ['kind', 'url']))
             .filter((row) => row.url.trim() !== '')
             .map((row) => ({ kind: row.kind, url: row.url.trim() }));
+        if (links.some((link) => !LINK_KINDS.includes(link.kind))) {
+            showError('リンクの種別は候補から選択してください');
+            return;
+        }
         if (links.some((link) => !/^https?:\/\//i.test(link.url))) {
             showError('URLは http:// または https:// で始まる形式で入力してください');
             return;

@@ -69,12 +69,19 @@
                                 </div>
                             </div>
                             <fieldset class="min-w-0">
-                                <legend class="block text-caption font-bold text-text-secondary">入学年月</legend>
-                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
+                                <legend class="block text-caption font-bold text-text-secondary">年月</legend>
+                                <input type="month" min="1900-01" max="2100-12" aria-label="年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
                             </fieldset>
                             <fieldset class="min-w-0">
-                                <legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>
-                                <input type="month" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="graduation_ym">
+                                <legend class="block text-caption font-bold text-text-secondary">区分</legend>
+                                <select aria-label="学歴の区分" data-field="education_type" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc">
+                                    <option value="">選択してください</option>
+                                    <option value="入学">入学</option>
+                                    <option value="卒業">卒業</option>
+                                    <option value="卒業見込み">卒業見込み</option>
+                                    <option value="中退">中退</option>
+                                </select>
+                                <input type="hidden" data-field="graduation_ym">
                             </fieldset>
                             <button type="button" aria-label="この学歴を削除" disabled class="group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                                 <span aria-hidden="true" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border">×</span>
@@ -158,7 +165,17 @@
                                     </div>
                                     <fieldset class="min-w-0 block w-full text-caption font-bold text-text-secondary sm:w-64 sm:flex-none">
                                         <legend class="block">取得年月</legend>
-                                        <input type="month" aria-label="取得年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="acquired_ym">
+                                        <input type="month" min="1900-01" max="2100-12" aria-label="取得年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="acquired_ym">
+                                    </fieldset>
+                                    <fieldset class="min-w-0 block w-full text-caption font-bold text-text-secondary sm:w-40 sm:flex-none">
+                                        <legend class="block">状態</legend>
+                                        <select aria-label="資格の状態" data-qualification-status class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc">
+                                            <option value="">選択してください</option>
+                                            <option value="合格">合格</option>
+                                            <option value="認定">認定</option>
+                                            <option value="取得">取得</option>
+                                            <option value="その他">その他</option>
+                                        </select>
                                     </fieldset>
                                     <button type="button" aria-label="この資格を削除" class="group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                                         <span aria-hidden="true" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border">×</span>
@@ -166,7 +183,7 @@
                                 </div>
                             @endfor
                         </div>
-                        <button id="btn-add-qualification" type="button" aria-label="資格を追加" class="mx-auto mt-space-3 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
+                        <button id="btn-add-qualification" type="button" aria-label="資格を追加" class="mx-auto mt-space-3 mb-space-8 flex h-control-height-sp w-control-height-sp items-center justify-center rounded-md border border-text-secondary bg-bg-surface text-subheading font-bold text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60 md:h-control-height-pc md:w-control-height-pc">
                             <span aria-hidden="true">＋</span>
                         </button>
                     </section>
