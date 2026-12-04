@@ -1,4 +1,5 @@
 import { api } from '../lib/api.js';
+import { supabase } from '../lib/supabase.js';
 
 const LINK_KINDS = ['GitHub', 'ポートフォリオ', 'Qiita', 'X', 'その他'];
 const LIMITS = {
@@ -30,6 +31,7 @@ const textareaMaxHeightCache = new WeakMap();
 
 let monthPickerId = 0;
 let copyFieldId = 0;
+let selectFieldId = 0;
 let activeMonthPicker;
 let monthPickerDismissalBound = false;
 
@@ -37,6 +39,15 @@ function el(tag, attrs = {}) {
     const node = document.createElement(tag);
     Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
     return node;
+}
+
+function createChevron(className) {
+    const chevron = el('span', {
+        'aria-hidden': 'true',
+        class: `text-body font-normal text-text-muted ${className}`,
+    });
+    chevron.textContent = '▾';
+    return chevron;
 }
 
 function resizeTextarea(textarea) {
@@ -215,14 +226,18 @@ function initializeMonthPicker(input, labelText) {
         class: `${MONTH_CONTROL_CLS} flex-1`,
     });
     const yearText = el('span');
-    const chevron = el('span', { 'aria-hidden': 'true', class: 'text-text-muted' });
-    chevron.textContent = '▾';
+    const chevron = createChevron('');
     yearButton.append(yearText, chevron);
 
     const monthSelect = el('select', {
         'aria-label': `${labelText}の月を選択`,
-        class: `${MONTH_CONTROL_CLS} flex-1`,
+        class: `${MONTH_CONTROL_CLS} w-full appearance-none pr-space-8`,
     });
+    const monthControl = el('div', { class: 'relative flex-1' });
+    monthControl.append(
+        monthSelect,
+        createChevron('pointer-events-none absolute right-space-3 top-1/2 -translate-y-1/2'),
+    );
     monthSelect.add(new Option('月を選択', ''));
     for (let month = 1; month <= 12; month += 1) {
         const value = String(month).padStart(2, '0');
@@ -350,7 +365,7 @@ function initializeMonthPicker(input, labelText) {
 
     input.hidden = true;
     input.after(picker);
-    picker.append(yearButton, yearList, monthSelect);
+    picker.append(yearButton, yearList, monthControl);
     monthPickerSync.set(input, { sync: syncFromInput });
     syncFromInput();
 }
@@ -379,6 +394,21 @@ function labeledInput(labelText, input) {
 
     const wrap = el('div', { class: 'min-w-0' });
     const label = el('label', { class: 'block text-caption font-bold text-text-secondary' });
+    if (input.tagName === 'SELECT') {
+        const inputId = input.id || `mypage-select-${++selectFieldId}`;
+        input.id = inputId;
+        label.setAttribute('for', inputId);
+        label.textContent = labelText;
+        input.className = `${MONTH_CONTROL_CLS} w-full appearance-none pr-space-8`;
+        const control = el('div', { class: 'relative mt-space-2' });
+        control.append(
+            input,
+            createChevron('pointer-events-none absolute right-space-3 top-1/2 -translate-y-1/2'),
+        );
+        wrap.append(label, control);
+        return wrap;
+    }
+
     const isCopyable = input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
     if (isCopyable) {
         const inputId = input.id || `mypage-copy-field-${++copyFieldId}`;
@@ -952,4 +982,11 @@ function firstError(error) {
         if (first) return first;
     }
     return error?.body?.detail ?? null;
+}
+
+if (document.body?.dataset.page === 'mypage' && !supabase) {
+    initializeProfileTabs();
+    initializeEducationRows();
+    initializeQualifications();
+    initializeLinksAndFreeEntries();
 }

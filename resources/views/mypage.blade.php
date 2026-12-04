@@ -232,4 +232,5 @@
             </div>
         </form>
     </div>
+    @vite('resources/js/screens/mypage.js')
 @endsection
