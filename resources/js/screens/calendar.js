@@ -4,6 +4,8 @@ import { openEventForm } from './modals/event-form.js';
 // No.8 スケジュール カレンダー（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6章）。
 // 予定の取得は API-28（start・end は日本時間の暦日）。表示は予定（events）のみで、
 // タスクは表示しない（確定）。月表示と週表示を切り替えられる。
+// 表示は2段階：枠（年月・曜日・日付のマスと一覧の「読み込み中」）を先に描き、
+// 予定が届いたらチップと一覧を差し込む。読み込みの失敗は一覧に明示する。
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -60,6 +62,10 @@ export default async function init() {
     const list = document.getElementById('event-list');
     const title = document.getElementById('calendar-title');
     const notice = document.getElementById('calendar-notice');
+    // 日付ごとのマス（予定のチップを後から差し込むため、枠の描画時に控える）
+    let cellsByDate = new Map();
+    // 読み込みの世代。古い読み込みの結果は画面に反映しない
+    let loadSeq = 0;
 
     // 表示範囲（月表示はグリッドの端まで、週表示は日曜始まりの7日間）
     function range() {
@@ -74,16 +80,29 @@ export default async function init() {
     }
 
     async function load() {
+        const seq = (loadSeq += 1);
+        // 枠（年月・マス・一覧の「読み込み中」）を先に描き、予定は届いてから差し込む
+        renderFrame();
         const { start, end } = range();
+        let failed = false;
         try {
             events = await api(`/api/v1/events?start=${start}&end=${end}`);
         } catch {
+            failed = true;
             events = [];
         }
-        render();
+        if (seq !== loadSeq) return; // 先に始めた読み込みの結果は捨てる
+        if (failed) {
+            list.replaceChildren(
+                el('li', '予定の読み込みに失敗しました。時間をおいて、もう一度開いてください', { class: 'py-3 text-sm text-red-700' }),
+            );
+            return;
+        }
+        fillEvents();
     }
 
-    function render() {
+    // 枠だけを描く。予定データが無くても、日付だけで描ける部分
+    function renderFrame() {
         const { start, end } = range();
         const { y, m } = parseDateStr(cursor);
         title.textContent =
@@ -99,12 +118,13 @@ export default async function init() {
         const btnWeek = document.getElementById('btn-view-week');
         if (btnMonth) btnMonth.className = seg(view === 'month');
         if (btnWeek) btnWeek.className = seg(view === 'week');
-        renderGrid(start);
-        renderList(start, end);
+        renderGridSkeleton(start);
+        list.replaceChildren(el('li', '読み込み中…', { class: 'py-3 text-sm text-slate-500' }));
     }
 
-    function renderGrid(start) {
+    function renderGridSkeleton(start) {
         grid.replaceChildren();
+        cellsByDate = new Map();
         const head = el('div');
         head.classList.add('calendar-weekdays');
         WEEKDAYS.forEach((w) => head.append(el('span', w)));
@@ -123,6 +143,15 @@ export default async function init() {
             const dayBtn = el('button', String(d), { type: 'button', class: 'calendar-daynum' });
             dayBtn.addEventListener('click', () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap }));
             cell.append(dayBtn);
+            cellsByDate.set(dateStr, cell);
+            grid.append(cell);
+        }
+    }
+
+    // 予定が届いたら、マスへチップを差し込み、一覧を描く
+    function fillEvents() {
+        const { start, end } = range();
+        cellsByDate.forEach((cell, dateStr) => {
             events
                 .filter((e) => e.start_at.slice(0, 10) === dateStr)
                 .slice(0, 3)
@@ -132,8 +161,8 @@ export default async function init() {
                     chip.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
                     cell.append(chip);
                 });
-            grid.append(cell);
-        }
+        });
+        renderList(start, end);
     }
 
     function renderList(start, end) {
