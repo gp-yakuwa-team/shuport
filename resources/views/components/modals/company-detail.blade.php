@@ -22,11 +22,13 @@
         <p id="m1-error" hidden class="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-red-700"></p>
         <p id="m1-loading" hidden class="mt-4 text-sm text-slate-500">読み込み中…</p>
 
-        <div class="mt-4 flex gap-6 border-b border-slate-200">
-            <button type="button" data-tab="research" class="m1-tab-btn border-b-2 border-transparent px-1 pb-2">①企業研究結果</button>
-            <button type="button" data-tab="login" class="m1-tab-btn border-b-2 border-transparent px-1 pb-2">②採用サイトログイン情報</button>
-            <button type="button" data-tab="es" class="m1-tab-btn border-b-2 border-transparent px-1 pb-2">③ES閲覧専用</button>
-            <button type="button" data-tab="job" class="m1-tab-btn border-b-2 border-transparent px-1 pb-2">④募集要項</button>
+        {{-- タブは見出し型（2026-12-07 の指示）。選んだタブだけ枠で囲んで白地にし、下の本文とつなげる。
+             ほかのタブは灰色の地。切り替えは company-detail.js の switchTab --}}
+        <div class="mt-4 flex items-end gap-1 border-b border-slate-200">
+            <button type="button" data-tab="research" class="m1-tab-btn rounded-t-lg border-x border-t border-transparent bg-slate-100 px-4 py-2 text-sm text-slate-500 transition hover:bg-slate-200 hover:text-navy">①企業研究結果</button>
+            <button type="button" data-tab="login" class="m1-tab-btn rounded-t-lg border-x border-t border-transparent bg-slate-100 px-4 py-2 text-sm text-slate-500 transition hover:bg-slate-200 hover:text-navy">②採用サイトログイン情報</button>
+            <button type="button" data-tab="es" class="m1-tab-btn rounded-t-lg border-x border-t border-transparent bg-slate-100 px-4 py-2 text-sm text-slate-500 transition hover:bg-slate-200 hover:text-navy">③ES閲覧専用</button>
+            <button type="button" data-tab="job" class="m1-tab-btn rounded-t-lg border-x border-t border-transparent bg-slate-100 px-4 py-2 text-sm text-slate-500 transition hover:bg-slate-200 hover:text-navy">④募集要項</button>
         </div>
 
         <section id="m1-tab-research" class="mt-4">
