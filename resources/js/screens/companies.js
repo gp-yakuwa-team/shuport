@@ -117,9 +117,10 @@ export default async function init() {
         sortedCompanies().forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
+            // 企業名は紺色の文字にし、押せることが分かるよう、カーソルを重ねると薄い灰色の地にする（2026-12-08 の指示）
             tr.innerHTML = `
                 <td class="p-0 font-bold" data-detail="${escapeHtml(company.id)}">
-                    <button type="button" class="flex h-full w-full items-center px-5 text-left text-brand-light hover:text-brand">${escapeHtml(company.company_name)}</button>
+                    <button type="button" class="flex h-full min-h-[68px] w-full cursor-pointer items-center px-5 text-left text-navy transition hover:bg-slate-100">${escapeHtml(company.company_name)}</button>
                 </td>
                 <td class="px-3 text-slate-800">${escapeHtml(company.industry)}</td>
                 <td class="px-3">
