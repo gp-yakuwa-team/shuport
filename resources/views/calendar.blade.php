@@ -24,7 +24,7 @@
                 <div id="calendar-grid"></div>
             </div>
             <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
-                <h2 class="text-base font-bold text-slate-800">この月の予定</h2>
+                <h2 id="event-list-title" class="text-base font-bold text-slate-800">この月の予定</h2>
                 <ul id="event-list" class="mt-2 divide-y divide-slate-100"></ul>
             </section>
         </div>

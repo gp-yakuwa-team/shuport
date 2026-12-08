@@ -162,7 +162,6 @@ export default async function init() {
 
     // 予定が届いたら、マスへチップを差し込み、一覧を描く
     function fillEvents() {
-        const { start, end } = range();
         cellsByDate.forEach((cell, dateStr) => {
             events
                 .filter((e) => e.start_at.slice(0, 10) === dateStr)
@@ -174,11 +173,24 @@ export default async function init() {
                     cell.append(chip);
                 });
         });
-        renderList(start, end);
+        renderList();
     }
 
-    function renderList(start, end) {
+    function renderList() {
         list.replaceChildren();
+        let start;
+        let end;
+        const title = document.getElementById('event-list-title');
+        if (view === 'month') {
+            const { y, m } = parseDateStr(cursor);
+            start = fmt(y, m, 1);
+            const nextMonth = new Date(Date.UTC(y, m, 1));
+            end = addDays(fmt(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth() + 1, 1), -1);
+            if (title) title.textContent = 'この月の予定';
+        } else {
+            ({ start, end } = range());
+            if (title) title.textContent = 'この週の予定';
+        }
         const inRange = events.filter((e) => {
             const day = e.start_at.slice(0, 10);
             return day >= start && day <= end;
