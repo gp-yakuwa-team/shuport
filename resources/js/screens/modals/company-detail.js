@@ -267,12 +267,19 @@ function switchTab(name) {
     ['research', 'login', 'es', 'job'].forEach((tab) => {
         el(`m1-tab-${tab}`).hidden = tab !== name;
     });
+    // 選んだタブは枠付きの白地にし、1px 下げて下の線を隠す（本文とつなげる）。ほかは灰色の地
+    const activeClasses = ['-mb-px', 'border-slate-200', 'bg-white', 'font-bold', 'text-navy'];
+    const inactiveClasses = [
+        'border-transparent',
+        'bg-slate-100',
+        'text-slate-500',
+        'hover:bg-slate-200',
+        'hover:text-navy',
+    ];
     document.querySelectorAll('.m1-tab-btn').forEach((btn) => {
         const active = btn.dataset.tab === name;
-        btn.classList.toggle('border-navy', active);
-        btn.classList.toggle('text-navy', active);
-        btn.classList.toggle('font-bold', active);
-        btn.classList.toggle('border-transparent', !active);
+        activeClasses.forEach((c) => btn.classList.toggle(c, active));
+        inactiveClasses.forEach((c) => btn.classList.toggle(c, !active));
     });
     if (name === 'login') ensureLoginLoaded();
 }

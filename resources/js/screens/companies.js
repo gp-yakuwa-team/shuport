@@ -8,8 +8,14 @@ export default async function init() {
     const search = document.getElementById('company-search');
     const statusFilter = document.getElementById('company-status-filter');
     const empty = document.getElementById('company-empty');
+    const sortHeaders = document.getElementById('company-sort-headers');
     let companies = [];
     let requestNumber = 0;
+    // 一覧の表示の状態（loading／error／ready）。並べ替えで描き直してよいのは ready のときだけ
+    let listState = 'loading';
+    // 並べ替え（2026-12-07 の指示）。key が null のときは API-18 の並び（更新日時の新しい順）のまま
+    let sort = { key: null, dir: 'asc' };
+    const collator = new Intl.Collator('ja');
     const initialParams = new URLSearchParams(location.search);
     const initialSearch = initialParams.get('search') ?? '';
     const initialStatus = initialParams.get('status') ?? '';
@@ -50,9 +56,65 @@ export default async function init() {
         return `<span class="${className}">${escapeHtml(formatDate(value))}</span>`;
     }
 
+    // ES締切の時刻（ミリ秒）。締切が無い・読めないときは null
+    function deadlineTime(company) {
+        if (!company.es_deadline_at) return null;
+        const time = new Date(company.es_deadline_at).getTime();
+        return Number.isNaN(time) ? null : time;
+    }
+
+    // 各列の昇順の比べ方。同じ値どうしは、API-18 の並びのまま（sort は安定）
+    const comparers = {
+        name: (a, b) => collator.compare(a.company_name ?? '', b.company_name ?? ''),
+        status: (a, b) =>
+            SELECTION_STATUSES.indexOf(a.selection_status) -
+            SELECTION_STATUSES.indexOf(b.selection_status),
+        // 未経過を近い順に並べ、その後に経過済みを近い順（新しい順）に並べる
+        deadline: (a, b, now) => {
+            const timeA = deadlineTime(a);
+            const timeB = deadlineTime(b);
+            const pastA = timeA < now;
+            const pastB = timeB < now;
+            if (pastA !== pastB) return pastA ? 1 : -1;
+            return pastA ? timeB - timeA : timeA - timeB;
+        },
+    };
+
+    function sortedCompanies() {
+        if (!sort.key) return companies;
+        const compare = comparers[sort.key];
+        const sign = sort.dir === 'asc' ? 1 : -1;
+        const now = Date.now();
+        return [...companies].sort((a, b) => {
+            if (sort.key === 'deadline') {
+                // ES締切が無い企業は、向きにかかわらず最後に置く
+                const noneA = deadlineTime(a) === null;
+                const noneB = deadlineTime(b) === null;
+                if (noneA || noneB) return Number(noneA) - Number(noneB);
+            }
+            return sign * compare(a, b, now);
+        });
+    }
+
+    // 見出しの印（↕：並べていない、▲：昇順、▼：降順）と aria-sort を、今の並びに合わせる
+    function renderSortHeaders() {
+        sortHeaders.querySelectorAll('[data-sort]').forEach((button) => {
+            const active = button.dataset.sort === sort.key;
+            const icon = button.querySelector('[data-sort-icon]');
+            button.closest('th').setAttribute(
+                'aria-sort',
+                active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+            );
+            icon.textContent = active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕';
+            icon.classList.toggle('text-brand', active);
+            icon.classList.toggle('text-slate-300', !active);
+        });
+    }
+
     function render() {
+        listState = 'ready';
         tbody.replaceChildren();
-        companies.forEach((company) => {
+        sortedCompanies().forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
             tr.innerHTML = `
@@ -74,7 +136,7 @@ export default async function init() {
         if (companies.length === 0) {
             empty.textContent = search.value.trim() || statusFilter.value
                 ? '条件に一致する企業が見つかりません'
-                : '登録されている企業がありません。「企業を追加」から企業を登録してください';
+                : '登録されている企業がありません。「追加」から企業を登録してください';
         }
     }
 
@@ -86,6 +148,7 @@ export default async function init() {
 
     // 読み込み中は、表の中に1行で示す（枠は先に出ている）
     function renderLoading() {
+        listState = 'loading';
         empty.hidden = true;
         const tr = document.createElement('tr');
         const td = document.createElement('td');
@@ -98,6 +161,7 @@ export default async function init() {
 
     // 取得に失敗したときは、空の一覧と区別して表の中に示す
     function renderLoadError() {
+        listState = 'error';
         empty.hidden = true;
         const tr = document.createElement('tr');
         const td = document.createElement('td');
@@ -141,6 +205,22 @@ export default async function init() {
 
     statusFilter.addEventListener('change', () => {
         load();
+    });
+
+    // 見出しを押すたびに、昇順 → 降順 → 最初の並び（更新日時の新しい順）と切り替える。
+    // 昇順は、企業名は日本語の文字の順（かなは五十音順。漢字は読みでは並ばない）、
+    // 選考ステータスは確定9種の順、ES締切は近い順
+    sortHeaders.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-sort]');
+        if (!button) return;
+
+        const key = button.dataset.sort;
+        if (sort.key !== key) sort = { key, dir: 'asc' };
+        else if (sort.dir === 'asc') sort = { key, dir: 'desc' };
+        else sort = { key: null, dir: 'asc' };
+        renderSortHeaders();
+        // 読み込み中・失敗の表示は消さない（読み込みが終わったときに、この並びで描く）
+        if (listState === 'ready') render();
     });
 
     tbody.addEventListener('change', async (event) => {
