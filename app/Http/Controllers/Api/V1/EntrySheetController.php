@@ -16,11 +16,15 @@ use App\Models\User;
 use App\Support\Ai\GeminiApiService;
 use App\Support\AiUsageGate;
 use App\Support\ProblemDetails;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Dompdf\Canvas;
+use Dompdf\FontMetrics;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class EntrySheetController extends Controller
 {
@@ -229,13 +233,60 @@ class EntrySheetController extends Controller
 
     /**
      * API-26 ES PDF出力: ES の PDF を返す。生成ファイルはサーバーに保存せず、
-     * 画面がアクセストークン付きで呼び、受け取ったファイルをブラウザで保存する（基本設計書 v16 4.6）。
-     * 出力と最大文字数の判定は回答欄だけが対象（要件定義書 v18 5.3）。
-     * ※ PDF ライブラリの追加指示後に作る。受け口のみ。
+     * 画面がアクセストークン付きで呼び、受け取ったファイルをブラウザで保存する（基本設計書 4.6）。
+     * 出力する内容はタイトル部（企業名・ES名・氏名欄）と、設問ごとの設問文（見出し。
+     * 設問の番号と種類は出さない）と回答で、AI の初案は含めない
+     * （画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.1）。
+     * 他人の ES・存在しない ES は 404。
      */
-    public function pdf(Request $request): JsonResponse
+    public function pdf(Request $request, string $entrySheetId): Response
     {
-        return ProblemDetails::response(501, '未実装です', $request);
+        $entrySheet = EntrySheet::query()
+            ->whereHas('company', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->with(['company', 'answers'])
+            ->find($entrySheetId);
+
+        if ($entrySheet === null) {
+            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        }
+
+        // フォントは使った文字だけを埋め込む（画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.1）。
+        // barryvdh/laravel-dompdf の既定ではサブセットが無効のため、ここで有効にする
+        $pdf = Pdf::loadView('entry-sheets.pdf', ['entrySheet' => $entrySheet])
+            ->setPaper('a4', 'portrait')
+            ->setOption('enable_font_subsetting', true);
+
+        // フッターの「{ページ番号} / {総ページ数}」（帳票 5.1）。CSS の counter(pages) は
+        // dompdf では総ページ数が 0 になるため、描画後に canvas へ書き込む。
+        $domPdf = $pdf->getDomPDF();
+        $domPdf->render();
+        $fontMetrics = $domPdf->getFontMetrics();
+        $font = $fontMetrics->getFont('IPAexMincho');
+        $domPdf->getCanvas()->page_script(
+            function (int $pageNumber, int $pageCount, Canvas $canvas, FontMetrics $fontMetrics) use ($font): void {
+                $text = $pageNumber.' / '.$pageCount;
+                $size = 9;
+                $x = ($canvas->get_width() - $fontMetrics->getTextWidth($text, $font, $size)) / 2;
+                $canvas->text($x, $canvas->get_height() - 30, $text, $font, $size);
+            }
+        );
+
+        return $pdf->download($this->pdfFilename($entrySheet));
+    }
+
+    /**
+     * PDF のファイル名「{企業名}_{ES名}.pdf」（画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.1）。
+     * ファイル名に使えない文字（/ \ : * ? " < > | と制御文字）は「_」に置き換える。
+     */
+    private function pdfFilename(EntrySheet $entrySheet): string
+    {
+        $sanitize = static fn (string $value): string => (string) preg_replace(
+            '/[\/\\\\:*?"<>|\x00-\x1F\x7F]/u',
+            '_',
+            $value
+        );
+
+        return $sanitize($entrySheet->company->company_name).'_'.$sanitize($entrySheet->title).'.pdf';
     }
 
     /**

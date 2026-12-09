@@ -355,7 +355,7 @@ class GenerateEsDraftJobTest extends TestCase
             return str_contains($request['systemInstruction']['parts'][0]['text'], 'エントリーシート作成支援AI')
                 && $config['temperature'] === 0.6
                 && $config['maxOutputTokens'] === 8192
-                && $config['thinkingConfig']['thinkingBudget'] === 0
+                && ! isset($config['thinkingConfig'])
                 && $config['responseMimeType'] === 'application/json';
         });
     }

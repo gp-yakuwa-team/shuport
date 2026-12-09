@@ -52,7 +52,7 @@ class ResearchCompanyJob extends AiJobBase
         'temperature' => 0.2,
         'top_p' => 0.95,
         'max_output_tokens' => 8192,
-        'thinking_budget' => 512,
+        'thinking_budget' => null,
     ];
 
     /** 入力に入れてよいキー（4.11 3.1.3、2.4.4 の C-03） */

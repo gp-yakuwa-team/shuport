@@ -103,7 +103,7 @@ class GeminiApiService
      *     temperature?: float,
      *     top_p?: float,
      *     max_output_tokens?: int,
-     *     thinking_budget?: int,
+     *     thinking_budget?: ?int,
      * }  $options
      *
      * @throws AiServiceException 呼び出しに失敗したとき。コードは HTTP ステータス（接続の失敗・時間切れは 0）
@@ -122,7 +122,9 @@ class GeminiApiService
             'maxOutputTokens' => $options['max_output_tokens'] ?? null,
         ], fn (mixed $value): bool => $value !== null);
 
-        if (isset($options['thinking_budget'])) {
+        // thinking_budget が null のときは thinkingConfig を送らない。
+        // 指定モデル（gemini-3.5-flash-lite）は thinkingConfig を受け付けず 400 になるため。
+        if (($options['thinking_budget'] ?? null) !== null) {
             $generationConfig['thinkingConfig'] = ['thinkingBudget' => $options['thinking_budget']];
         }
 

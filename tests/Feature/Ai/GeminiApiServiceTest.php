@@ -81,6 +81,36 @@ class GeminiApiServiceTest extends TestCase
         });
     }
 
+    public function test_generate_content_omits_thinking_config_when_budget_is_null(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [['text' => 'answer']]],
+                    'finishReason' => 'STOP',
+                ]],
+            ]),
+        ]);
+
+        app(GeminiApiService::class)->generateContent('system-text', 'user-text', [
+            'timeout' => 15,
+            'temperature' => 0.6,
+            'top_p' => 0.95,
+            'max_output_tokens' => 8192,
+            'thinking_budget' => null,
+        ]);
+
+        Http::assertSent(function (Request $request): bool {
+            $body = json_decode($request->body(), true);
+
+            return $body['generationConfig'] === [
+                'temperature' => 0.6,
+                'topP' => 0.95,
+                'maxOutputTokens' => 8192,
+            ];
+        });
+    }
+
     public function test_generate_content_sends_json_schema_without_schema_keyword(): void
     {
         Http::fake([

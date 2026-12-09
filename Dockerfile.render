@@ -1,12 +1,18 @@
 FROM php:8.4-apache
 
+# gd は PhpSpreadsheet（API-27）の必須拡張（composer.lock の require）。
+# 本番イメージには標準で入っていないため、ここで入れないと composer install が失敗する。
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     libzip-dev \
+    libpng-dev \
+    libjpeg-dev \
+    libfreetype6-dev \
     libcap2-bin \
     unzip \
     git \
-    && docker-php-ext-install pdo_pgsql zip bcmath opcache sockets
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install pdo_pgsql zip bcmath opcache sockets gd
 
 # OPcache の本番用設定（コードの読み直しをなくし、API の応答を速くする）
 COPY docker/php-opcache.ini /usr/local/etc/php/conf.d/php-opcache.ini
