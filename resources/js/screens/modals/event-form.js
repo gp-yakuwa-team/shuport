@@ -18,7 +18,7 @@ function loadCompanies() {
 // 登録は API-29、変更は API-30、削除は API-31。
 // 時間帯の重なりは、保存したうえで API が warnings に "overlap" を入れて返す
 // （詳細設計書 v7 付録A）。画面は保存後にその旨を知らせる。
-export function openEventForm({ event = null, date = null, onSaved = null, onOverlap = null } = {}) {
+export function openEventForm({ event = null, date = null, time = null, onSaved = null, onOverlap = null } = {}) {
     const modal = document.getElementById('modal-event-form');
     const form = document.getElementById('event-form');
     const errorBox = document.getElementById('event-form-error');
@@ -51,7 +51,7 @@ export function openEventForm({ event = null, date = null, onSaved = null, onOve
     field('title').value = event?.title ?? '';
     typeSelect.value = event?.event_type ?? '面接';
     field('company').value = event?.company_name ?? '';
-    field('starts_at').value = event ? event.start_at.slice(0, 16) : `${date ?? ''}T09:00`;
+    field('starts_at').value = event ? event.start_at.slice(0, 16) : `${date ?? ''}T${time ?? '09:00'}`;
     field('ends_at').value = event?.end_at ? event.end_at.slice(0, 16) : '';
     field('meeting_url').value = event?.meeting_url ?? '';
     field('memo').value = event?.memo ?? '';

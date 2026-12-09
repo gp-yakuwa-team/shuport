@@ -343,7 +343,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-04
         Http::assertSentCount(3);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('output_truncated');
+        $this->assertFailedWith('output_truncated: finish_reason: MAX_TOKENS');
     }
 
     public function test_truncated_grounding_answer_fails(): void
@@ -363,8 +363,27 @@ class ResearchCompanyJobTest extends TestCase
 
         $this->runJob();
 
-        // UT-P01-03（R-P01-09）
-        $this->assertFailedWith('grounded_unverified');
+        // UT-P01-03（R-P01-09）。理由コードに検証エラーの詳細が続く
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: no search entry point and no grounding chunks');
+    }
+
+    public function test_meta_grounded_false_fails_with_its_own_detail(): void
+    {
+        // R-P01-08：検索の記録があっても、整形結果の grounded が true でなければ保存しない。
+        // grounded_unverified の2つの発生箇所を error_logs の詳細で切り分けられることを確かめる
+        $research = $this->research();
+        $research['meta']['grounded'] = false;
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([
+            $this->geminiBody($text, 'STOP', $this->grounding()),
+            $this->geminiBody($text),
+            $this->geminiBody($text),
+        ]);
+
+        $this->runJob();
+
+        Http::assertSentCount(3);
+        $this->assertFailedWith('grounded_unverified: /meta/grounded: must be true');
     }
 
     public function test_quota_error_fails_without_retry_or_fallback(): void

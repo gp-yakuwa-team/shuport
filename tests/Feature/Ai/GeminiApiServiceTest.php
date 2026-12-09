@@ -137,6 +137,51 @@ class GeminiApiServiceTest extends TestCase
         });
     }
 
+    public function test_generate_content_strips_length_constraints_from_sent_schema(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => '{}']]], 'finishReason' => 'STOP']],
+            ]),
+        ]);
+
+        app(GeminiApiService::class)->generateContent('system-text', 'user-text', [
+            'timeout' => 10,
+            'json_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'type' => 'object',
+                'maxProperties' => 5,
+                'properties' => [
+                    'title' => ['type' => 'string', 'maxLength' => 100, 'minLength' => 1, 'pattern' => '^.+$'],
+                    'tags' => ['type' => 'array', 'maxItems' => 3, 'minItems' => 1, 'items' => ['type' => 'string', 'maxLength' => 20]],
+                    'score' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10],
+                ],
+                '$defs' => [
+                    'item' => ['type' => 'string', 'maxLength' => 50],
+                ],
+            ],
+        ]);
+
+        Http::assertSent(function (Request $request): bool {
+            $body = $request->data();
+
+            return $body['generationConfig'] === [
+                'responseMimeType' => 'application/json',
+                'responseJsonSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'title' => ['type' => 'string', 'pattern' => '^.+$'],
+                        'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'score' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10],
+                    ],
+                    '$defs' => [
+                        'item' => ['type' => 'string'],
+                    ],
+                ],
+            ] && ! array_key_exists('tools', $body);
+        });
+    }
+
     public function test_generate_content_returns_text_finish_reason_metadata_and_tokens(): void
     {
         Http::fake([

@@ -657,6 +657,28 @@ class EntrySheetsApiTest extends TestCase
         $response->assertJsonPath('data.progress_step', 4);
     }
 
+    public function test_job_show_for_failed_job_returns_status_only_without_reason(): void
+    {
+        $job = AiJob::create([
+            'job_type' => '企業研究',
+            'company_id' => $this->companyId,
+            'entry_sheet_id' => null,
+            'status' => '失敗',
+            'progress_step' => 2,
+        ]);
+        DB::table('ai_jobs')->where('id', $job->id)->update(['created_at' => now()]);
+
+        $response = $this->getJson("/api/v1/jobs/{$job->id}", $this->headers($this->userId));
+
+        // 決定27：失敗の理由は error_logs に置き、API-11 は status だけを返す
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.status', 'failed');
+        $this->assertSame(
+            ['job_id', 'job_type', 'status', 'progress_step', 'company_id', 'entry_sheet_id'],
+            array_keys($response->json('data')),
+        );
+    }
+
     public function test_job_show_treats_stale_job_as_failed(): void
     {
         $job = AiJob::create([

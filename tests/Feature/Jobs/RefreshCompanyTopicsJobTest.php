@@ -343,7 +343,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
 
         Http::assertSentCount(3);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_invalid_response');
+        $this->assertFailedWith('gemini_invalid_response: /: not a JSON object');
     }
 
     public function test_truncated_output_fails_and_keeps_topics(): void
@@ -357,7 +357,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
 
         $this->runJob();
 
-        $this->assertFailedWith('output_truncated');
+        $this->assertFailedWith('output_truncated: finish_reason: MAX_TOKENS');
     }
 
     public function test_missing_grounding_fails_and_keeps_topics(): void
@@ -367,8 +367,8 @@ class RefreshCompanyTopicsJobTest extends TestCase
 
         $this->runJob();
 
-        // R-P02-04
-        $this->assertFailedWith('grounded_unverified');
+        // R-P02-04。理由コードに検証エラーの詳細が続く
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: no search entry point and no grounding chunks');
     }
 
     public function test_quota_error_fails_without_retry_or_fallback(): void

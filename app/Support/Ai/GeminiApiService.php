@@ -132,7 +132,7 @@ class GeminiApiService
             $schema = $options['json_schema'];
             unset($schema['$schema']);
             $generationConfig['responseMimeType'] = 'application/json';
-            $generationConfig['responseJsonSchema'] = $schema;
+            $generationConfig['responseJsonSchema'] = $this->withoutLengthConstraints($schema);
         }
 
         $body = [
@@ -185,6 +185,30 @@ class GeminiApiService
             $this->tokenCount($response->json('usageMetadata.promptTokenCount')),
             $this->tokenCount($response->json('usageMetadata.candidatesTokenCount')),
         );
+    }
+
+    /**
+     * 送信するスキーマから、長さの制限（文字数・件数・プロパティ数）を取り除く。
+     * 企業研究・最新トピックスの整形用スキーマは長さの制限が多く、Gemini が
+     * 「制約の状態数が多すぎる」として 400 を返すため（2026-12-09 に実測で確認）。
+     * 長さの検証そのものは、応答を受けた側の検証（CompanyResearchValidator 等）で行う。
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private function withoutLengthConstraints(array $schema): array
+    {
+        foreach (['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'] as $key) {
+            unset($schema[$key]);
+        }
+
+        foreach ($schema as $key => $value) {
+            if (is_array($value)) {
+                $schema[$key] = $this->withoutLengthConstraints($value);
+            }
+        }
+
+        return $schema;
     }
 
     private function tokenCount(mixed $value): ?int
