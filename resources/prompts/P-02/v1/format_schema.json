@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object", "additionalProperties": false,
-  "required": ["latest_topics","sources","uncertain","meta"],
+  "required": ["latest_topics","sources","uncertain"],
   "properties": {
     "latest_topics": {
       "type": "array", "maxItems": 5,
@@ -30,16 +30,6 @@
         }
       }
     },
-    "uncertain": {"type": "boolean"},
-    "meta": {
-      "type": "object", "additionalProperties": false,
-      "required": ["provider","model","grounded","retrieved_at"],
-      "properties": {
-        "provider": {"const": "gemini"},
-        "model": {"type": "string", "maxLength": 100},
-        "grounded": {"const": true},
-        "retrieved_at": {"type": "string", "format": "date-time"}
-      }
-    }
+    "uncertain": {"type": "boolean"}
   }
 }

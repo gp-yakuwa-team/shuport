@@ -27,7 +27,6 @@ class CompanyTopicsValidatorTest extends TestCase
             ]],
             'sources' => [['title' => '架空新聞', 'url' => 'https://example.invalid/news/3', 'source_type' => 'news']],
             'uncertain' => false,
-            'meta' => ['provider' => 'gemini', 'model' => 'gemini-3.5-flash-lite', 'grounded' => true, 'retrieved_at' => '2026-12-03T10:00:00+09:00'],
         ];
     }
 
@@ -38,7 +37,7 @@ class CompanyTopicsValidatorTest extends TestCase
      */
     private function validate(array $data, array $grounding = self::GROUNDING): array
     {
-        return (new CompanyResearchValidator)->validateTopics($data, $grounding, self::TODAY);
+        return (new CompanyResearchValidator)->validateTopics($data, $grounding, self::TODAY, 'gemini-3.5-flash-lite');
     }
 
     /**
@@ -60,8 +59,20 @@ class CompanyTopicsValidatorTest extends TestCase
     {
         $validated = $this->validate($this->response());
 
-        $this->assertSame($this->response(), $validated['result']);
+        $result = $validated['result'];
+        unset($result['meta']);
+        $this->assertSame($this->response(), $result);
         $this->assertSame([], $validated['warnings']);
+    }
+
+    public function test_meta_is_filled_by_server(): void
+    {
+        $meta = $this->validate($this->response())['result']['meta'];
+
+        $this->assertSame('gemini', $meta['provider']);
+        $this->assertSame('gemini-3.5-flash-lite', $meta['model']);
+        $this->assertTrue($meta['grounded']);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/', $meta['retrieved_at']);
     }
 
     public function test_empty_topics_with_uncertain_passes(): void
@@ -126,42 +137,9 @@ class CompanyTopicsValidatorTest extends TestCase
 
     public function test_not_grounded_is_rejected(): void
     {
-        $data = $this->response();
-        $data['meta']['grounded'] = false;
-
-        // R-P02-04
-        $this->rejectedErrors('grounded_unverified', fn () => $this->validate($data));
+        // R-P02-04。grounded_unverified の発生条件は「検索の記録が無い」ことだけ
         $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), []));
-    }
-
-    public function test_meta_grounded_error_includes_grounding_counts(): void
-    {
-        // /meta/grounded で落ちた場合も、検索の記録の数が検証エラーに残る（診断用）
-        $data = $this->response();
-        $data['meta']['grounded'] = false;
-
-        $errors = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($data));
-        $this->assertSame(['/meta/grounded: must be true (groundingChunks=1, searchEntryPoint=なし)'], $errors);
-
-        $withEntryPoint = [
-            'searchEntryPoint' => ['renderedContent' => '<div>候補</div>'],
-            'groundingChunks' => [
-                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
-                ['web' => ['uri' => 'https://example.invalid/b', 'title' => 'b']],
-            ],
-        ];
-        $errors = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($data, $withEntryPoint));
-        $this->assertSame(['/meta/grounded: must be true (groundingChunks=2, searchEntryPoint=あり)'], $errors);
-    }
-
-    public function test_grounding_error_distinguishes_missing_from_present(): void
-    {
-        // groundingMetadata 自体が無い場合と、あるが検索の記録が無い場合で文言が分かれる（診断用）
-        $missing = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), []));
-        $this->assertSame(['groundingMetadata: missing'], $missing);
-
-        $present = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), ['webSearchQueries' => ['株式会社サンプル精機']]));
-        $this->assertSame(['groundingMetadata: present but no search entry point and no grounding chunks (groundingChunks=0, searchEntryPoint=なし)'], $present);
+        $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), ['webSearchQueries' => ['サンプル精機']]));
     }
 
     public function test_personal_information_in_topic_is_discarded(): void

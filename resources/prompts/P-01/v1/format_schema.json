@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object", "additionalProperties": false,
-  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources","meta"],
+  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources"],
   "properties": {
     "company_name": {"type": "string", "maxLength": 120},
     "business_overview": {"$ref": "#/$defs/factText"},
@@ -45,16 +45,6 @@
           "url": {"type": "string", "format": "uri", "pattern": "^https://"},
           "source_type": {"enum": ["official","news","other"]}
         }
-      }
-    },
-    "meta": {
-      "type": "object", "additionalProperties": false,
-      "required": ["provider","model","grounded","retrieved_at"],
-      "properties": {
-        "provider": {"const": "gemini"},
-        "model": {"type": "string", "maxLength": 100},
-        "grounded": {"const": true},
-        "retrieved_at": {"type": "string", "format": "date-time"}
       }
     }
   },

@@ -9,6 +9,9 @@ use App\Models\Company;
  * P-02 最新トピックス再取得の応答の検証（4.11 3.2.3 の JSON Schema と 3.2.4 の R-P02。validateTopics）。
  * Schema の形を確かめたあと、アプリ側の規則で、ラベルの付け直し・要素の除外・
  * uncertain の付け直しを行う。保存してはいけない応答は InvalidAiResponseException を投げる。
+ * meta（provider・model・grounded・retrieved_at）は AI に書かせず、サーバー側で入れる。
+ * grounded は、1段目の groundingMetadata に検索の記録があるかどうかで決める
+ * （整形結果の自己申告は当てにならないため、2026-12-09 に変更）。
  *
  * R-P01-15〜18（再利用・回数・メインAIが使えないとき）は投入する側（API）で、
  * R-P01-16・20（保存の決まり）は保存する側で扱う。
@@ -19,9 +22,9 @@ final class CompanyResearchValidator
 
     public const ANALYSIS_LABEL = 'AI分析情報';
 
-    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'meta'];
+    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources'];
 
-    private const TOPICS_TOP_KEYS = ['latest_topics', 'sources', 'uncertain', 'meta'];
+    private const TOPICS_TOP_KEYS = ['latest_topics', 'sources', 'uncertain'];
 
     private const TAG = '/\[(?:電話番号|学校名|住所|メールアドレス|郵便番号|URL\d+)\]/u';
 
@@ -47,11 +50,12 @@ final class CompanyResearchValidator
     /**
      * @param  array<string, mixed>  $data  AI の応答（JSON をデコードしたもの）
      * @param  array<string, mixed>  $groundingMetadata  Gemini の groundingMetadata
+     * @param  string  $model  1段目に応答したモデル（meta のサーバー側生成に使う）
      * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
      *
      * @throws InvalidAiResponseException
      */
-    public function validate(array $data, string $inputCompanyName, array $groundingMetadata, string $todayJst): array
+    public function validate(array $data, string $inputCompanyName, array $groundingMetadata, string $todayJst, string $model): array
     {
         $this->errors = [];
         $this->warnings = [];
@@ -63,16 +67,12 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
         }
 
-        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, meta: array<string, mixed>} $data */
+        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
 
-        // R-P01-08：グラウンディングを使っていない応答は保存しない
-        if (($data['meta']['grounded'] ?? null) !== true) {
-            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true ('.$this->groundingSummary($groundingMetadata).')']);
-        }
-
-        // R-P01-09：検索候補も引用もない
+        // R-P01-09：検索候補も引用もない（grounded_unverified の発生条件はこれだけ。
+        // grounded の印は整形結果の自己申告ではなく、この確認で決める）
         if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
+            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
         }
 
         // R-P01-13：別の企業の研究結果を保存しない
@@ -93,6 +93,7 @@ final class CompanyResearchValidator
         $data['interview_questions'] = $this->interviewQuestions($data['interview_questions']);
         $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
         $data['sources'] = $this->sources($data['sources']);
+        $data['meta'] = self::serverMeta($model);
 
         return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
     }
@@ -104,11 +105,12 @@ final class CompanyResearchValidator
      *
      * @param  array<string, mixed>  $data  AI の応答（JSON をデコードしたもの）
      * @param  array<string, mixed>  $groundingMetadata  Gemini の groundingMetadata
+     * @param  string  $model  1段目に応答したモデル（meta のサーバー側生成に使う）
      * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
      *
      * @throws InvalidAiResponseException
      */
-    public function validateTopics(array $data, array $groundingMetadata, string $todayJst): array
+    public function validateTopics(array $data, array $groundingMetadata, string $todayJst, string $model): array
     {
         $this->errors = [];
         $this->warnings = [];
@@ -117,7 +119,6 @@ final class CompanyResearchValidator
         if ($this->object($data, '', self::TOPICS_TOP_KEYS)) {
             $this->topicsShape($data['latest_topics']);
             $this->sourcesShape($data['sources']);
-            $this->metaShape($data['meta']);
 
             if (! is_bool($data['uncertain'])) {
                 $this->errors[] = '/uncertain: must be a boolean';
@@ -128,21 +129,34 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
         }
 
-        /** @var array{latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, uncertain: bool, meta: array<string, mixed>} $data */
+        /** @var array{latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, uncertain: bool} $data */
 
-        // R-P02-04：グラウンディングを使っていない応答・検索の記録が無い応答は保存しない
-        if (($data['meta']['grounded'] ?? null) !== true) {
-            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true ('.$this->groundingSummary($groundingMetadata).')']);
-        }
-
+        // R-P02-04：検索の記録が無い応答は保存しない（grounded_unverified の発生条件はこれだけ）
         if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
+            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
         }
 
         $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
         $data['sources'] = $this->sources($data['sources']);
+        $data['meta'] = self::serverMeta($model);
 
         return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
+    }
+
+    /**
+     * meta は AI に書かせず、サーバー側で入れる。grounded は、1段目の groundingMetadata に
+     * 検索の記録があることを確かめた後にだけ true になる（このメソッドは確認の後に呼ぶ）。
+     *
+     * @return array{provider: string, model: string, grounded: bool, retrieved_at: string}
+     */
+    private static function serverMeta(string $model): array
+    {
+        return [
+            'provider' => 'gemini',
+            'model' => $model,
+            'grounded' => true,
+            'retrieved_at' => now('Asia/Tokyo')->toIso8601String(),
+        ];
     }
 
     /**
@@ -348,7 +362,6 @@ final class CompanyResearchValidator
 
         $this->topicsShape($data['latest_topics']);
         $this->sourcesShape($data['sources']);
-        $this->metaShape($data['meta']);
     }
 
     private function topicsShape(mixed $value): void
@@ -380,28 +393,6 @@ final class CompanyResearchValidator
                 if (! in_array($item['source_type'], ['official', 'news', 'other'], true)) {
                     $this->errors[] = "/sources/{$i}/source_type: must be one of official, news, other";
                 }
-            }
-        }
-    }
-
-    private function metaShape(mixed $value): void
-    {
-        if ($this->object($value, '/meta', ['provider', 'model', 'grounded', 'retrieved_at'])) {
-            /** @var array<string, mixed> $meta */
-            $meta = $value;
-
-            if ($meta['provider'] !== 'gemini') {
-                $this->errors[] = '/meta/provider: must be "gemini"';
-            }
-
-            $this->string($meta['model'], '/meta/model', 100);
-
-            if (! is_bool($meta['grounded'])) {
-                $this->errors[] = '/meta/grounded: must be a boolean';
-            }
-
-            if (! is_string($meta['retrieved_at']) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/', $meta['retrieved_at']) !== 1) {
-                $this->errors[] = '/meta/retrieved_at: must be a date-time';
             }
         }
     }
@@ -497,36 +488,6 @@ final class CompanyResearchValidator
 
         return (is_string($rendered) && trim($rendered) !== '')
             || (is_array($chunks) && $chunks !== []);
-    }
-
-    /**
-     * R-P01-09・R-P02-04 の検証エラーの文言。
-     * groundingMetadata 自体が応答に無いのか、あるが検索の記録が無いのかで文言を分け、
-     * error_logs の記録だけで失敗の段階を切り分けられるようにする（診断用）。
-     *
-     * @param  array<string, mixed>  $groundingMetadata
-     */
-    private function groundingError(array $groundingMetadata): string
-    {
-        return $groundingMetadata === []
-            ? 'groundingMetadata: missing'
-            : 'groundingMetadata: present but no search entry point and no grounding chunks ('.$this->groundingSummary($groundingMetadata).')';
-    }
-
-    /**
-     * 検索の記録の概要（groundingChunks の件数と searchEntryPoint の有無）。
-     * 検証エラーの文言に含め、/meta/grounded で落ちた場合にも検索の記録が
-     * あったかどうかを error_logs から分かるようにする（診断用）。
-     *
-     * @param  array<string, mixed>  $groundingMetadata
-     */
-    private function groundingSummary(array $groundingMetadata): string
-    {
-        $chunks = $groundingMetadata['groundingChunks'] ?? null;
-        $rendered = $groundingMetadata['searchEntryPoint']['renderedContent'] ?? null;
-
-        return 'groundingChunks='.(is_array($chunks) ? count($chunks) : 0)
-            .', searchEntryPoint='.(is_string($rendered) && trim($rendered) !== '' ? 'あり' : 'なし');
     }
 
     private function exclude(string $message): void

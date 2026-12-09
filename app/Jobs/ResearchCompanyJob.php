@@ -30,6 +30,8 @@ use Throwable;
  * BG-01 企業研究（4.10 3.1、4.11 3.1 の P-01）。
  * 検索連携（Google Search Grounding）の応答 → JSON Schema への整形、の2段で Gemini を呼ぶ
  * （4.11 第7章 No.5。1段目15秒・2段目10秒）。Workers AI には切り替えない。
+ * 1段目は文章（prose）で受ける。1段目に JSON の形を課すと検索が発火しないことを
+ * 実測で確かめたため（2026-12-09）。整形は2段目だけが担う。
  */
 class ResearchCompanyJob extends AiJobBase
 {
@@ -110,7 +112,7 @@ class ResearchCompanyJob extends AiJobBase
 
             // 5. 1段目：検索連携を付けて送る
             $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
-                Prompt::system('P-01', 'system.txt', 'schema.json'),
+                Prompt::system('P-01'),
                 $envelope,
                 ['timeout' => $timeout, 'grounding' => true] + self::PARAMETERS,
             ), self::GROUNDING_SECONDS);
@@ -134,11 +136,11 @@ class ResearchCompanyJob extends AiJobBase
                 );
             }
         } catch (AiServiceException $e) {
-            $this->failWithReason($this->providerFailureCode($e).$this->modelSuffix(), '外部サービス');
+            $this->failWithReason($this->providerFailureCode($e), '外部サービス');
         } catch (InvalidAiResponseException $e) {
-            // 検証エラーの詳細（パスと理由）と、実際に使ったモデル名も理由コードに続けて error_logs に残す。
+            // 検証エラーの詳細（パスと理由）も理由コードに続けて error_logs に残す。
             // 理由コードだけでは切り分けられない失敗の原因を特定するため（API-11 の応答は変えない）
-            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : '').$this->modelSuffix(), '外部サービス');
+            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : ''), '外部サービス');
         } catch (PiiLeakBlockedException $e) {
             $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
         } catch (Throwable $e) {
@@ -213,12 +215,12 @@ class ResearchCompanyJob extends AiJobBase
                     throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
                 }
 
-                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst());
+                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
             } catch (InvalidAiResponseException $e) {
                 $last = $e;
 
                 // 検索の記録が無いことは、整形をやり直しても直らない
-                if ($e->reason === 'grounded_unverified' && $grounded->groundingMetadata === []) {
+                if ($e->reason === 'grounded_unverified') {
                     throw $e;
                 }
 
@@ -304,17 +306,6 @@ class ResearchCompanyJob extends AiJobBase
     {
         $this->markFailed();
         ErrorRecorder::record(new RuntimeException($reason), $errorType, $this->location());
-    }
-
-    /**
-     * 失敗の記録に添える、実際に使ったモデル名（診断用）。
-     * GeminiApiService は呼び出しごとに config('ai.gemini.model') を読み、その値を応答の
-     * model にも入れているため、この値がそのまま実際に使ったモデル名になる。
-     * モデル名は秘密情報ではない（モデル ID は環境変数から読む前提の値。決定2）。
-     */
-    private function modelSuffix(): string
-    {
-        return ' (model: '.config('ai.gemini.model').')';
     }
 
     private function location(): string
