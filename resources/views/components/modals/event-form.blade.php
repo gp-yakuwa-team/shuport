@@ -16,12 +16,19 @@
             </div>
             <div class="mt-4">
                 <label for="event-type" class="mb-2 block text-xs font-bold text-slate-600">種別</label>
-                <select id="event-type" name="event_type" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand"></select>
+                <div class="relative">
+                    <select id="event-type" name="event_type" class="h-11 w-full appearance-none rounded-xl border border-slate-300 px-3 pr-12 text-sm outline-none focus:border-brand"></select>
+                    <svg class="pointer-events-none absolute right-5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.09 1.032l-4.25 4.51a.75.75 0 0 1-1.09 0l-4.25-4.51a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"></path>
+                    </svg>
+                </div>
             </div>
             <div class="mt-4">
                 <label for="event-company" class="mb-2 block text-xs font-bold text-slate-600">企業（任意）</label>
-                <input id="event-company" name="company" type="text" list="event-company-list" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
-                <datalist id="event-company-list"></datalist>
+                <div class="relative">
+                    <input id="event-company" name="company" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="event-company-list" autocomplete="off" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none focus:border-brand">
+                    <ul id="event-company-list" role="listbox" aria-label="企業の候補" class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-slate-800 shadow-lg" hidden></ul>
+                </div>
             </div>
             <div class="mt-4 grid grid-cols-2 gap-4">
                 <div>
