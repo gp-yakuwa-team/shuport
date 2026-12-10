@@ -101,6 +101,7 @@ class ResearchCompanyJob extends AiJobBase
 
             if ($company->research_generated_at !== null && $queuedAt !== null
                 && $company->research_generated_at->greaterThan(Carbon::parse($queuedAt))) {
+                $this->clearResearchStage();
                 $this->markCompleted();
 
                 return;
@@ -110,7 +111,8 @@ class ResearchCompanyJob extends AiJobBase
             $this->markProgress(2);
             [$input, $envelope] = $this->buildInput($company, $masker, $cipher);
 
-            // 5. 1段目：検索連携を付けて送る
+            // 5. 1段目：検索連携を付けて送る。進み具合（詳細APIのプログレスバー用）も合わせて記録する
+            $company->update(['research_stage' => 'searching']);
             $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
                 Prompt::system('P-01'),
                 $envelope,
@@ -123,6 +125,7 @@ class ResearchCompanyJob extends AiJobBase
 
             // 6. 2段目：Schema の形に直し、finish_reason・Schema・R-P01 を確かめる（修復は1回）
             $this->markProgress(3);
+            $company->update(['research_stage' => 'formatting']);
             $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
 
             // 7. 1つのトランザクションで保存する
@@ -136,14 +139,18 @@ class ResearchCompanyJob extends AiJobBase
                 );
             }
         } catch (AiServiceException $e) {
+            $this->clearResearchStage();
             $this->failWithReason($this->providerFailureCode($e).$this->modelSuffix(), '外部サービス');
         } catch (InvalidAiResponseException $e) {
+            $this->clearResearchStage();
             // 検証エラーの詳細（パスと理由）と、実際に使ったモデル名も理由コードに続けて error_logs に残す。
             // 理由コードだけでは切り分けられない失敗の原因を特定するため（API-11 の応答は変えない）
             $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : '').$this->modelSuffix(), '外部サービス');
         } catch (PiiLeakBlockedException $e) {
+            $this->clearResearchStage();
             $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
         } catch (Throwable $e) {
+            $this->clearResearchStage();
             $this->markFailed();
             ErrorRecorder::record($e, $e instanceof QueryException ? 'データベース' : 'バックグラウンド処理', $this->location());
         }
@@ -278,9 +285,21 @@ class ResearchCompanyJob extends AiJobBase
         // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする。
         // トピックスの再取得分は、新しい研究のトピックスと合わないので消す（R-P01-16。2026年12月8日 決定A-5）
         $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        $columns['source_links'] = GroundingSources::sourceLinks($groundingMetadata);
+        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? []);
         $columns['topics_search_suggestions_html'] = null;
         $columns['topics_source_links'] = null;
+
+        // 進み具合は実行していない状態に戻し、実行された検索クエリを控える（2026-12-10 のモーダル改善）
+        $columns['research_stage'] = null;
+        $columns['research_search_queries'] = GroundingSources::searchQueries($groundingMetadata);
+        $columns['topics_search_queries'] = null;
+
+        // 募集要項も生成結果で埋める。生成結果が空のときは、今の募集要項を消さない
+        $jobInfo = $result['job_info']['text'] ?? null;
+
+        if (is_string($jobInfo) && trim($jobInfo) !== '') {
+            $columns['job_info_text'] = $jobInfo;
+        }
 
         DB::transaction(function () use ($company, $columns, $model): void {
             $company->update($columns);
@@ -297,6 +316,14 @@ class ResearchCompanyJob extends AiJobBase
                 'output_tokens' => $this->outputTokens,
             ]);
         });
+    }
+
+    /**
+     * 進み具合（research_stage）を実行していない状態に戻す。完了・失敗のどちらでも呼ぶ。
+     */
+    private function clearResearchStage(): void
+    {
+        Company::query()->whereKey($this->companyId)->where('user_id', $this->userId)->update(['research_stage' => null]);
     }
 
     /**

@@ -53,6 +53,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
             $table->json('source_links')->nullable();
             $table->text('topics_search_suggestions_html')->nullable();
             $table->json('topics_source_links')->nullable();
+            $table->json('topics_search_queries')->nullable();
             $table->timestamps();
         });
         Schema::create('company_login_infos', function (Blueprint $table) {
@@ -200,6 +201,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
                 ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
                 ['web' => ['uri' => 'http://example.invalid/b', 'title' => 'b']],
             ],
+            'webSearchQueries' => ['サンプル精機 ニュース'],
         ];
     }
 
@@ -287,7 +289,12 @@ class RefreshCompanyTopicsJobTest extends TestCase
         $this->assertSame("新製品の発表（2026-11-20）\n新製品を発表した。\n出典：架空新聞 https://example.invalid/news/3\n\n採用説明会の開催\n説明会を開く。\n出典：架空通信 https://example.invalid/news/4", $company->research_latest_topics);
         $this->assertSame(now()->format('Y-m-d H:i:s'), substr((string) $company->topics_fetched_at, 0, 19));
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->topics_search_suggestions_html);
-        $this->assertSame(['https://example.invalid/a'], json_decode((string) $company->topics_source_links, true));
+        // 出典は {url, title, note} の形になり、実行された検索クエリも控える（2026-12-10 のモーダル改善）
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '']],
+            json_decode((string) $company->topics_source_links, true),
+        );
+        $this->assertSame(['サンプル精機 ニュース'], json_decode((string) $company->topics_search_queries, true));
         $this->assertSame('<div>研究の候補</div>', $company->search_suggestions_html);
         $this->assertSame(['https://example.invalid/research'], json_decode((string) $company->source_links, true));
         $this->assertSame('精密部品の設計・製造を行う企業。', $company->research_business_overview);

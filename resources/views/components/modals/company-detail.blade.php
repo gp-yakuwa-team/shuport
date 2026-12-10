@@ -60,14 +60,16 @@
                 <p id="m1-loading" hidden class="mt-4 text-sm text-slate-500">読み込み中…</p>
 
                 <section id="m1-tab-research" class="mt-4">
+                    {{-- 進み具合はプログレスバーで出す（2026-12-10 の決定）。左の回る印と、実際の段階に合わせた幅・文言は company-detail.js が付ける --}}
                     <div id="m1-research-progress" hidden>
-                        <ol class="flex gap-2 text-sm">
-                            <li data-step="1" class="rounded-full border border-slate-300 px-3 py-1">1 受付</li>
-                            <li data-step="2" class="rounded-full border border-slate-300 px-3 py-1">2 検索・研究中</li>
-                            <li data-step="3" class="rounded-full border border-slate-300 px-3 py-1">3 まとめ中</li>
-                            <li data-step="4" class="rounded-full border border-slate-300 px-3 py-1">4 完了</li>
-                        </ol>
-                        <p class="mt-3 text-slate-600">企業研究を作成しています。</p>
+                        <div class="flex items-center gap-3">
+                            <span class="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-brand" aria-hidden="true"></span>
+                            <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                                <div id="m1-research-progress-bar" class="h-full rounded-full bg-brand transition-[width] duration-500" style="width: 0%"></div>
+                            </div>
+                            <span id="m1-research-progress-pct" class="w-10 shrink-0 text-right text-sm font-bold text-navy">0%</span>
+                        </div>
+                        <p id="m1-research-progress-text" class="mt-3 text-slate-600">企業研究を作成しています。</p>
                     </div>
 
                     <div id="m1-research-empty" hidden class="py-8 text-center">
@@ -83,36 +85,45 @@
                         </div>
                         <p class="mt-3 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900">AI推定情報・公式情報要確認</p>
 
-                        <h3 class="mt-5 font-bold">事業概要</h3>
-                        <div id="m1-research-overview" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
+                        {{-- 見出しは左の帯で区切り、項目ごとに分かれて見えるようにする（2026-12-10 の決定） --}}
+                        <h3 class="mt-6 border-l-4 border-brand pl-2 font-bold text-navy">事業概要</h3>
+                        <div id="m1-research-overview" class="mt-2 whitespace-pre-wrap text-slate-700"></div>
 
-                        <h3 class="mt-5 font-bold">強み・弱み <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span></h3>
-                        <div id="m1-research-strengths" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
-                        <div id="m1-research-weaknesses" class="mt-2 whitespace-pre-wrap text-slate-700"></div>
+                        <h3 class="mt-6 border-l-4 border-brand pl-2 font-bold text-navy">強み・弱み <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span></h3>
+                        <h4 class="mt-3 text-sm font-bold text-slate-600">強み</h4>
+                        <ul id="m1-research-strengths" class="mt-1 list-disc space-y-1 pl-5 text-slate-700"></ul>
+                        <h4 class="mt-3 text-sm font-bold text-slate-600">弱み</h4>
+                        <ul id="m1-research-weaknesses" class="mt-1 list-disc space-y-1 pl-5 text-slate-700"></ul>
 
-                        <h3 class="mt-5 font-bold">選考フロー・選考傾向</h3>
-                        <div id="m1-research-flow" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
+                        <h3 class="mt-6 border-l-4 border-brand pl-2 font-bold text-navy">選考フロー・選考傾向</h3>
+                        <div id="m1-research-flow" class="mt-2 whitespace-pre-wrap text-slate-700"></div>
 
-                        <h3 class="mt-5 font-bold">想定面接質問と回答ポイント <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span></h3>
-                        <div id="m1-research-questions" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
+                        <h3 class="mt-6 border-l-4 border-brand pl-2 font-bold text-navy">想定面接質問と回答ポイント <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span></h3>
+                        <div id="m1-research-questions" class="mt-2 space-y-3"></div>
 
-                        <div class="mt-5 flex items-center justify-between">
-                            <h3 class="font-bold">最新トピックス・ニュース <span id="m1-topics-date" class="ml-2 text-sm font-normal text-slate-500"></span></h3>
+                        <div class="mt-6 flex items-center justify-between">
+                            <h3 class="border-l-4 border-brand pl-2 font-bold text-navy">最新トピックス・ニュース <span id="m1-topics-date" class="ml-2 text-sm font-normal text-slate-500"></span></h3>
                             <button id="m1-btn-topics" type="button" class="rounded-lg border border-navy px-4 py-1 text-navy">再取得</button>
                         </div>
-                        <div id="m1-research-topics" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
+                        <div id="m1-research-topics" class="mt-2 space-y-3"></div>
                         <p id="m1-topics-message" hidden class="mt-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900"></p>
 
-                        <div id="m1-topics-sources" hidden class="mt-3 rounded-lg border border-slate-200 p-4">
-                            <h4 class="font-bold">トピックスの検索候補と出典</h4>
-                            <iframe id="m1-topics-frame" sandbox class="mt-2 h-40 w-full border border-slate-200" title="トピックスの検索候補"></iframe>
-                            <ul id="m1-topics-links" class="mt-2 list-disc pl-5 text-brand"></ul>
+                        <div id="m1-topics-sources" hidden class="mt-4 rounded-lg border border-slate-200 p-4">
+                            <h4 class="font-bold">トピックスの出典</h4>
+                            <ol id="m1-topics-links" class="mt-2 space-y-2"></ol>
+                            <div id="m1-topics-queries" hidden class="mt-3">
+                                <h5 class="text-sm font-bold text-slate-600">実行された検索クエリ</h5>
+                                <ul id="m1-topics-query-chips" class="mt-1.5 flex flex-wrap gap-1.5"></ul>
+                            </div>
                         </div>
 
                         <div class="mt-4 rounded-lg border border-slate-200 p-4">
-                            <h4 class="font-bold">検索候補と出典</h4>
-                            <iframe id="m1-suggestions-frame" sandbox class="mt-2 h-40 w-full border border-slate-200" title="検索候補"></iframe>
-                            <ul id="m1-source-links" class="mt-2 list-disc pl-5 text-brand"></ul>
+                            <h4 class="font-bold">出典</h4>
+                            <ol id="m1-source-links" class="mt-2 space-y-2"></ol>
+                            <div id="m1-research-queries" hidden class="mt-3">
+                                <h5 class="text-sm font-bold text-slate-600">実行された検索クエリ</h5>
+                                <ul id="m1-research-query-chips" class="mt-1.5 flex flex-wrap gap-1.5"></ul>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -201,6 +212,17 @@
                 </section>
 
                 <section id="m1-tab-job" hidden class="mt-4">
+                    {{-- 生成中は企業研究タブと同じプログレスバーを出す（2026-12-10 の決定） --}}
+                    <div id="m1-job-progress" hidden class="mb-4">
+                        <div class="flex items-center gap-3">
+                            <span class="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-brand" aria-hidden="true"></span>
+                            <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                                <div id="m1-job-progress-bar" class="h-full rounded-full bg-brand transition-[width] duration-500" style="width: 0%"></div>
+                            </div>
+                            <span id="m1-job-progress-pct" class="w-10 shrink-0 text-right text-sm font-bold text-navy">0%</span>
+                        </div>
+                        <p id="m1-job-progress-text" class="mt-3 text-slate-600">企業研究を作成しています。</p>
+                    </div>
                     <p id="m1-job-empty" hidden class="text-slate-600">募集要項は登録されていません</p>
                     <label for="m1-job-info" class="sr-only">募集要項・企業情報テキスト</label>
                     <textarea id="m1-job-info" rows="12" placeholder="募集要項や企業情報を貼り付けてください" aria-describedby="m1-job-error"
@@ -209,8 +231,10 @@
                     <p id="m1-job-error" class="mt-1.5 text-sm text-red-600" hidden></p>
                     <div class="mt-3 flex items-center gap-3">
                         <button id="m1-btn-job-save" type="button" class="rounded-lg bg-navy px-6 py-2 text-white">保存</button>
+                        <button id="m1-btn-job-research" type="button" class="rounded-lg border border-navy px-6 py-2 text-navy">企業研究で生成</button>
                         <p id="m1-job-message" hidden class="text-sm text-slate-700"></p>
                     </div>
+                    <p class="mt-2 text-xs text-slate-500">「企業研究で生成」を押すと企業研究が始まり、生成結果で募集要項も埋まります。手で直して保存することもできます。</p>
                 </section>
             </div>
         </div>

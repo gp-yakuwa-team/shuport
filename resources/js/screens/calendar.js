@@ -71,9 +71,7 @@ export default async function init() {
 
     // 表示範囲（月表示はグリッドの端まで、週表示は日曜始まりの7日間）
     function range() {
-        if (view === 'day') {
-            return { start: cursor, end: cursor };
-        }
+        if (view === 'day') return { start: cursor, end: cursor };
         if (view === 'week') {
             const start = addDays(cursor, -weekdayOf(cursor));
             return { start, end: addDays(start, 6) };
@@ -122,7 +120,9 @@ export default async function init() {
             const { d } = parseDateStr(cursor);
             title.textContent = `${m}月${d}日`;
         } else {
-            title.textContent = `${start.replaceAll('-', '/')} 〜 ${end.replaceAll('-', '/')}`;
+            const sm = parseDateStr(start);
+            const em = parseDateStr(end);
+            title.textContent = `${sm.m}月${sm.d}日 〜 ${em.m}月${em.d}日`;
         }
         // 表示切替ボタンの選択状態（月表示・週表示・日表示）
         const seg = (active) =>
@@ -157,8 +157,8 @@ export default async function init() {
         grid.classList.toggle('calendar-day-view', view === 'day');
         grid.classList.toggle('calendar-week-view', view === 'week');
         if (bands) {
-            bands.hidden = view !== 'week';
-            if (view !== 'week') bands.replaceChildren();
+            bands.hidden = false;
+            bands.replaceChildren();
         }
 
         if (view === 'day') {
@@ -181,22 +181,18 @@ export default async function init() {
         }
 
         if (view === 'week') {
-            const corner = el('span', '', { class: 'calendar-hour-label' });
-            grid.append(corner);
+            grid.append(el('span', '', { class: 'calendar-hour-label' }));
             for (let i = 0; i < 7; i += 1) {
                 const dateStr = addDays(start, i);
-                const { d } = parseDateStr(dateStr);
-                const weekday = el('button', `${WEEKDAYS[i]} ${d}`, {
+                const { m, d } = parseDateStr(dateStr);
+                const weekday = el('button', `${WEEKDAYS[i]} ${m}月${d}日`, {
                     type: 'button',
                     class: 'calendar-weekday-button',
                 });
-                weekday.addEventListener('click', () =>
-                    openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap }),
-                );
+                weekday.onclick = () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap });
                 if (dateStr === todayJst()) weekday.classList.add('is-today');
                 grid.append(weekday);
             }
-
             for (let hour = 0; hour < 24; hour += 3) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 grid.append(el('span', time, { class: 'calendar-hour-label' }));
@@ -239,6 +235,67 @@ export default async function init() {
         }
     }
 
+    // 予定が届いたら、マスへチップを差し込み、一覧を描く
+    function fillEvents() {
+        if (view === 'day' || view === 'week') {
+            renderMultiDayBands();
+        }
+        if (view === 'day') {
+            for (let hour = 0; hour < 24; hour += 1) {
+                const lane = cellsByDate.get(`${cursor}T${String(hour).padStart(2, '0')}:00`);
+                if (!lane) continue;
+                events
+                    .filter((e) => e.start_at.slice(0, 10) === cursor)
+                    .filter((e) => !hasMultiDaySpan(e))
+                    .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
+                    .forEach((event) => {
+                        lane.append(el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' }));
+                        lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
+                        lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                    });
+            }
+            renderList();
+            return;
+        }
+        if (view === 'week') {
+            const { start } = range();
+            for (let hour = 0; hour < 24; hour += 3) {
+                const time = `${String(hour).padStart(2, '0')}:00`;
+                for (let i = 0; i < 7; i += 1) {
+                    const dateStr = addDays(start, i);
+                    const lane = cellsByDate.get(`${dateStr}T${time}`);
+                    if (!lane) continue;
+                    events
+                        .filter((e) => e.start_at.slice(0, 10) === dateStr)
+                        .filter((e) => !hasMultiDaySpan(e))
+                        .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
+                        .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
+                        .forEach((event) => {
+                            lane.append(el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' }));
+                            lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
+                            lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                        });
+                }
+            }
+            renderList();
+            return;
+        }
+        renderMultiDayBands();
+        cellsByDate.forEach((cell, dateStr) => {
+            events
+                .filter((e) => e.start_at.slice(0, 10) === dateStr)
+                .filter((e) => !hasMultiDaySpan(e))
+                .slice(0, 3)
+                .forEach((event) => {
+                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip' });
+                    if (isDeadlineNear(event)) chip.classList.add('text-red-700');
+                    chip.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
+                    cell.append(chip);
+                });
+        });
+        renderList();
+    }
+
     function hasMultiDaySpan(event) {
         if (!event.end_at) return false;
         return event.end_at.slice(0, 10) !== event.start_at.slice(0, 10);
@@ -247,7 +304,11 @@ export default async function init() {
     function renderMultiDayBands() {
         if (!bands) return;
         bands.replaceChildren();
-        if (view !== 'week') {
+        if (view === 'month') {
+            bands.hidden = false;
+        } else if (view === 'week' || view === 'day') {
+            bands.hidden = false;
+        } else {
             bands.hidden = true;
             return;
         }
@@ -268,83 +329,32 @@ export default async function init() {
             const eventEnd = event.end_at.slice(0, 10);
             const visibleStart = eventStart < start ? start : eventStart;
             const visibleEnd = eventEnd > end ? end : eventEnd;
-            let startIndex = 0;
-            let endIndex = 6;
-            for (let i = 0; i < 7; i += 1) {
-                const dateStr = addDays(start, i);
-                if (dateStr === visibleStart) startIndex = i;
-                if (dateStr === visibleEnd) endIndex = i;
-            }
-            const row = el('div', null, { class: 'calendar-band-row' });
-            const band = el('button', event.title, {
-                type: 'button',
-                class: 'calendar-band',
-            });
-            band.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
+            const band = el('button', event.title, { type: 'button', class: 'calendar-band' });
             band.addEventListener('click', () =>
                 openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
             );
-            row.append(band);
-            bands.append(row);
-        });
-    }
-
-    // 予定が届いたら、マスへチップを差し込み、一覧を描く
-    function fillEvents() {
-        if (view === 'week') {
-            renderMultiDayBands();
-            for (let hour = 0; hour < 24; hour += 3) {
-                const time = `${String(hour).padStart(2, '0')}:00`;
-                const { start } = range();
+            if (view === 'week') {
+                let startIndex = 0;
+                let endIndex = 6;
                 for (let i = 0; i < 7; i += 1) {
                     const dateStr = addDays(start, i);
-                    const lane = cellsByDate.get(`${dateStr}T${time}`);
-                    if (!lane) continue;
-                    events
-                        .filter((e) => e.start_at.slice(0, 10) === dateStr)
-                        .filter((e) => !hasMultiDaySpan(e))
-                        .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
-                        .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
-                        .forEach((event) => {
-                            const chip = el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' });
-                            lane.append(chip);
-                            lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
-                            lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
-                        });
+                    if (dateStr === visibleStart) startIndex = i;
+                    if (dateStr === visibleEnd) endIndex = i;
                 }
+                band.classList.add('calendar-band-week');
+                band.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
+                const row = el('div', null, { class: 'calendar-band-row-week' });
+                row.append(band);
+                bands.append(row);
+            } else if (view === 'day') {
+                bands.append(band);
+            } else {
+                const startInfo = parseDateStr(visibleStart);
+                const endInfo = parseDateStr(visibleEnd);
+                band.textContent = `${startInfo.m}/${startInfo.d} 〜 ${endInfo.m}/${endInfo.d} ${event.title}`;
+                bands.append(band);
             }
-            renderList();
-            return;
-        }
-        if (view === 'day') {
-            for (let hour = 0; hour < 24; hour += 1) {
-                const lane = cellsByDate.get(`${cursor}T${String(hour).padStart(2, '0')}:00`);
-                if (!lane) continue;
-                events
-                    .filter((e) => e.start_at.slice(0, 10) === cursor)
-                    .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
-                    .forEach((event) => {
-                        const chip = el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' });
-                        lane.append(chip);
-                        lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
-                        lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
-                    });
-            }
-            renderList();
-            return;
-        }
-        cellsByDate.forEach((cell, dateStr) => {
-            events
-                .filter((e) => e.start_at.slice(0, 10) === dateStr)
-                .slice(0, 3)
-                .forEach((event) => {
-                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip' });
-                    if (isDeadlineNear(event)) chip.classList.add('text-red-700');
-                    chip.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
-                    cell.append(chip);
-                });
         });
-        renderList();
     }
 
     function renderList() {
@@ -371,12 +381,11 @@ export default async function init() {
             return day >= start && day <= end;
         });
         if (inRange.length === 0) {
-            const emptyText =
-                view === 'month'
-                    ? 'この月の予定はありません'
-                    : view === 'week'
-                        ? 'この週の予定はありません'
-                        : 'この日の予定はありません';
+            const emptyText = view === 'month'
+                ? 'この月の予定はありません'
+                : view === 'week'
+                    ? 'この週の予定はありません'
+                    : 'この日の予定はありません';
             list.append(el('li', emptyText, { class: 'py-3 text-sm text-slate-500' }));
             return;
         }

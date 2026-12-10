@@ -301,7 +301,8 @@ class RefreshCompanyTopicsJob extends AiJobBase
             'research_latest_topics' => CompanyResearchText::latestTopics($topics),
             'topics_fetched_at' => now(),
             'topics_search_suggestions_html' => GroundingSources::searchSuggestionsHtml($groundingMetadata),
-            'topics_source_links' => GroundingSources::sourceLinks($groundingMetadata),
+            'topics_source_links' => GroundingSources::sources($groundingMetadata, $result['sources'] ?? []),
+            'topics_search_queries' => GroundingSources::searchQueries($groundingMetadata),
         ];
 
         DB::transaction(function () use ($company, $columns, $model): void {

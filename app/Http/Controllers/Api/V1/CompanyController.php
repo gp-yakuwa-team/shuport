@@ -340,11 +340,13 @@ class CompanyController extends Controller
             'generated_at' => $attrs['research_generated_at'],
             'source_links' => $company->source_links,
             'search_suggestions_html' => $company->search_suggestions_html,
+            'search_queries' => $company->research_search_queries,
         ];
 
         $topics = $company->topics_fetched_at === null ? null : [
             'search_suggestions_html' => $company->topics_search_suggestions_html,
             'source_links' => $company->topics_source_links,
+            'search_queries' => $company->topics_search_queries,
             'fetched_at' => $attrs['topics_fetched_at'],
         ];
 
@@ -377,6 +379,7 @@ class CompanyController extends Controller
             'research' => $research,
             'topics' => $topics,
             'research_status' => $researchJob?->apiStatus(),
+            'research_stage' => $company->research_stage,
             'status_histories' => $histories,
             'entry_sheets' => $entrySheets,
             'has_login_info' => CompanyLoginInfo::query()->whereKey($company->id)->exists(),

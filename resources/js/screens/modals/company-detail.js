@@ -1,4 +1,5 @@
 import { api } from '../../lib/api.js';
+import { bulletItems, textBlocks } from '../../lib/bullets.js';
 
 // M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
 // 取得は API-19、ES の中身は API-24、ログイン情報は API-21・22・23、
@@ -127,6 +128,10 @@ function scheduleResearchPoll() {
         }
         if (detail && (detail.research_status === 'queued' || detail.research_status === 'processing')) {
             scheduleResearchPoll();
+        } else if (detail && !jobDirty) {
+            // 生成が終わったら、生成結果の募集要項を④タブにも反映する。
+            // 保存していない編集があるときは、その編集を優先して欄を触らない
+            renderJob();
         }
     }, 3000);
 }
@@ -135,6 +140,7 @@ async function loadDetail(all = true) {
     detail = await api(`/api/v1/companies/${companyId}`);
     renderHeader();
     renderResearch();
+    applyProgress('m1-job');
     renderHistories();
     if (all) {
         renderEsList();
@@ -219,6 +225,30 @@ function applyHistoryCollapsed() {
     toggle.querySelector('svg').classList.toggle('rotate-180', historyCollapsed);
 }
 
+// 進み具合（プログレスバー）の段階。queued=待ち、1段目=調べています、2段目=形に整えています。
+// research_stage が無い実行中（古い行など）は、調べています として出す
+function progressState() {
+    if (detail.research_status === 'queued') {
+        return { pct: 15, text: '企業研究を受け付けました。' };
+    }
+    if (detail.research_stage === 'formatting') {
+        return { pct: 80, text: '形に整えています。' };
+    }
+    return { pct: 45, text: '調べています。' };
+}
+
+// プログレスバー＋回る印の表示を、今の段階に合わせる（企業研究タブ・募集要項タブで共用）
+function applyProgress(prefix) {
+    const wrap = el(`${prefix}-progress`);
+    const running = detail.research_status === 'queued' || detail.research_status === 'processing';
+    wrap.hidden = !running;
+    if (!running) return;
+    const state = progressState();
+    el(`${prefix}-progress-bar`).style.width = `${state.pct}%`;
+    el(`${prefix}-progress-pct`).textContent = `${state.pct}%`;
+    el(`${prefix}-progress-text`).textContent = state.text;
+}
+
 function renderResearch() {
     const status = detail.research_status;
     const progress = el('m1-research-progress');
@@ -230,13 +260,7 @@ function renderResearch() {
 
     // 状態の判定は上から順（v0.4 5.3 タブ①・4.10 2.10）
     if (status === 'queued' || status === 'processing') {
-        progress.hidden = false;
-        const current = status === 'queued' ? 1 : 2;
-        progress.querySelectorAll('[data-step]').forEach((li) => {
-            const step = Number(li.dataset.step);
-            li.classList.toggle('bg-brand-bg', step === current);
-            li.classList.toggle('font-bold', step === current);
-        });
+        applyProgress('m1-research');
         return;
     }
     const failed = status === 'failed';
@@ -258,45 +282,165 @@ function renderResearch() {
     el('m1-btn-research-rerun').hidden = failed;
     const r = detail.research;
     el('m1-research-overview').textContent = r.business_overview ?? '';
-    el('m1-research-strengths').textContent = r.strengths ? `強み：${r.strengths}` : '';
-    el('m1-research-weaknesses').textContent = r.weaknesses ? `弱み：${r.weaknesses}` : '';
+    renderBulletList(el('m1-research-strengths'), r.strengths);
+    renderBulletList(el('m1-research-weaknesses'), r.weaknesses);
     el('m1-research-flow').textContent = r.selection_flow ?? '';
-    el('m1-research-questions').textContent = r.interview_questions ?? '';
-    el('m1-research-topics').textContent = r.latest_topics ?? '';
+    renderQuestions(el('m1-research-questions'), r.interview_questions);
+    renderTopics(el('m1-research-topics'), r.latest_topics);
     el('m1-topics-date').textContent = detail.topics?.fetched_at ? `取得日：${formatDate(detail.topics.fetched_at)}` : '';
 
-    fillSources('m1-suggestions-frame', 'm1-source-links', r.search_suggestions_html, r.source_links);
+    renderSources(el('m1-source-links'), r.source_links);
+    renderQueries(el('m1-research-queries'), el('m1-research-query-chips'), r.search_queries);
     const t = detail.topics;
-    const hasTopicsSources = t && (t.search_suggestions_html || (t.source_links ?? []).length > 0);
+    const hasTopicsSources = !!t && ((t.source_links ?? []).length > 0 || (t.search_queries ?? []).length > 0);
     el('m1-topics-sources').hidden = !hasTopicsSources;
     if (hasTopicsSources) {
-        fillSources('m1-topics-frame', 'm1-topics-links', t.search_suggestions_html, t.source_links);
+        renderSources(el('m1-topics-links'), t.source_links);
+        renderQueries(el('m1-topics-queries'), el('m1-topics-query-chips'), t.search_queries);
     }
 }
 
-// 検索候補は sandbox 付き iframe（スクリプトを実行させない）、出典は https のものだけリンクにする（v0.4 5.3）
-function fillSources(frameId, listId, html, links) {
-    const frame = el(frameId);
-    if (html) {
-        frame.srcdoc = html;
-        frame.hidden = false;
-    } else {
-        frame.removeAttribute('srcdoc');
-        frame.hidden = true;
-    }
-    const ul = el(listId);
+// 箇条書き（ul）に、文章を行ごとの項目として出す。「・」でつながった中身も1件ずつに分ける
+function renderBulletList(ul, text) {
     ul.replaceChildren();
-    (links ?? []).forEach((url) => {
-        if (typeof url !== 'string' || !url.startsWith('https://')) return;
+    bulletItems(text).forEach((item) => {
         const li = document.createElement('li');
-        const a = document.createElement('a');
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.className = 'underline';
-        a.textContent = url;
-        li.append(a);
+        li.textContent = item;
         ul.append(li);
+    });
+}
+
+// 想定面接質問（保存の形は「質問：…／回答のポイント：…」の組。CompanyResearchText）を組ごとに分けて出す。
+// 形が合わない塊は、そのままの文章で出す
+function renderQuestions(wrap, text) {
+    wrap.replaceChildren();
+    textBlocks(text).forEach((block) => {
+        const lines = block.split('\n').map((line) => line.trim());
+        const question = lines.find((line) => line.startsWith('質問：'));
+        const points = lines.find((line) => line.startsWith('回答のポイント：'));
+        const card = document.createElement('div');
+        card.className = 'rounded-lg border border-slate-200 bg-white p-3';
+        if (!question) {
+            card.className += ' whitespace-pre-wrap text-slate-700';
+            card.textContent = block;
+            wrap.append(card);
+            return;
+        }
+        const head = document.createElement('p');
+        head.className = 'font-bold text-slate-800';
+        head.textContent = question.replace(/^質問：/, '');
+        card.append(head);
+        if (points) {
+            const label = document.createElement('p');
+            label.className = 'mt-2 text-xs font-bold text-slate-500';
+            label.textContent = '回答のポイント';
+            const ul = document.createElement('ul');
+            ul.className = 'mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700';
+            points
+                .replace(/^回答のポイント：/, '')
+                .split('／')
+                .map((point) => point.trim())
+                .filter((point) => point !== '')
+                .forEach((point) => {
+                    const li = document.createElement('li');
+                    li.textContent = point;
+                    ul.append(li);
+                });
+            card.append(label, ul);
+        }
+        wrap.append(card);
+    });
+}
+
+// 最新トピックス（保存の形は「タイトル（日付）／概要／出典：名前 URL」の組）を組ごとに分けて出す。
+// 形が合わない塊は、そのままの文章で出す
+function renderTopics(wrap, text) {
+    wrap.replaceChildren();
+    textBlocks(text).forEach((block) => {
+        const lines = block.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+        const card = document.createElement('div');
+        card.className = 'rounded-lg border border-slate-200 bg-white p-3';
+        if (lines.length < 2) {
+            card.className += ' whitespace-pre-wrap text-slate-700';
+            card.textContent = block;
+            wrap.append(card);
+            return;
+        }
+        const head = document.createElement('p');
+        head.className = 'font-bold text-slate-800';
+        head.textContent = lines[0];
+        card.append(head);
+        lines.slice(1).forEach((line) => {
+            const p = document.createElement('p');
+            p.className = line.startsWith('出典：') ? 'mt-1.5 text-xs text-slate-500' : 'mt-1 text-sm text-slate-700';
+            p.textContent = line;
+            card.append(p);
+        });
+        wrap.append(card);
+    });
+}
+
+// 出典を 番号・favicon・ページの題（リンク）・ドメイン・短い説明 のカードで出す（https のものだけ）。
+// 旧データ（URL の文字列だけ）は、題の代わりにドメイン名を出す
+function renderSources(ol, sources) {
+    ol.replaceChildren();
+    let number = 0;
+    (sources ?? []).forEach((source) => {
+        const url = typeof source === 'string' ? source : (source?.url ?? '');
+        if (!url.startsWith('https://')) return;
+        let domain = '';
+        try {
+            domain = new URL(url).hostname;
+        } catch {
+            return;
+        }
+        number += 1;
+        const title = typeof source === 'string' ? null : (source?.title ?? null);
+        const note = typeof source === 'string' ? '' : (source?.note ?? '');
+
+        const li = document.createElement('li');
+        li.className = 'flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3';
+        const num = document.createElement('span');
+        num.className = 'shrink-0 text-sm font-bold text-slate-500';
+        num.textContent = `[${number}]`;
+        const icon = document.createElement('img');
+        icon.src = `https://${domain}/favicon.ico`;
+        icon.alt = '';
+        icon.className = 'mt-0.5 h-5 w-5 shrink-0 rounded';
+        icon.addEventListener('error', () => icon.remove());
+        const main = document.createElement('div');
+        main.className = 'min-w-0';
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'font-bold text-navy underline';
+        link.textContent = title || domain;
+        const meta = document.createElement('p');
+        meta.className = 'mt-0.5 text-xs text-slate-500';
+        meta.textContent = domain;
+        main.append(link, meta);
+        if (note) {
+            const noteEl = document.createElement('p');
+            noteEl.className = 'mt-1 text-sm text-slate-600';
+            noteEl.textContent = note;
+            main.append(noteEl);
+        }
+        li.append(num, icon, main);
+        ol.append(li);
+    });
+}
+
+// 実行された検索クエリをチップで出す。無いときは枠ごと隠す
+function renderQueries(wrap, chips, queries) {
+    const list = queries ?? [];
+    wrap.hidden = list.length === 0;
+    chips.replaceChildren();
+    list.forEach((query) => {
+        const li = document.createElement('li');
+        li.className = 'rounded-full bg-brand-bg px-2.5 py-1 text-xs text-navy';
+        li.textContent = query;
+        chips.append(li);
     });
 }
 
@@ -529,15 +673,23 @@ function wire() {
             btn.disabled = false;
         }
     });
-    // 企業研究の開始・作り直し（API-09）。研究結果がないときの「再実行」と、研究結果があるときの「再実行」の両方から呼ぶ
+    // 企業研究の開始・作り直し（API-09）。企業研究タブの「再実行」と、募集要項タブの「企業研究で生成」の両方から呼ぶ
     const onResearchClick = async (e) => {
-        // 研究結果があるときは、作り直す前に確認する（基本設計書 4.5 No.43。2026年12月8日 決定A-3）
-        if (detail?.research && !confirm('企業研究を作り直すと、今の結果は新しい結果に置き換わります。作り直しますか')) {
-            return;
+        // 作り直す前に確認する。研究結果があるとき（基本設計書 4.5 No.43。2026年12月8日 決定A-3）と、
+        // 募集要項があるとき（生成結果で置き換わるため。2026-12-10 の決定）
+        const hasResearch = !!detail?.research;
+        const hasJob = !!(detail?.job_info_text && detail.job_info_text.trim() !== '');
+        if (hasResearch && hasJob) {
+            if (!confirm('企業研究を作り直すと、今の研究結果と募集要項は新しい結果に置き換わります。作り直しますか')) return;
+        } else if (hasResearch) {
+            if (!confirm('企業研究を作り直すと、今の結果は新しい結果に置き換わります。作り直しますか')) return;
+        } else if (hasJob) {
+            if (!confirm('企業研究を生成すると、今の募集要項は生成結果に置き換わります。生成しますか')) return;
         }
         const btn = e.currentTarget;
         btn.disabled = true;
         el('m1-research-message').hidden = true;
+        el('m1-job-error').hidden = true;
         try {
             await api(`/api/v1/companies/${companyId}/research`, { method: 'POST' });
             await loadDetail();
@@ -546,10 +698,14 @@ function wire() {
             }
         } catch (err) {
             // 上限（429）などの確定文言は帯で出す（画面レイアウト v18 の図の形）。
-            // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）
+            // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）。
+            // 募集要項タブから始めたときにも分かるよう、④のエラー欄にも同じ文言を出す
             const msg = el('m1-research-message');
             msg.textContent = err.message;
             msg.hidden = false;
+            const jobError = el('m1-job-error');
+            jobError.textContent = err.message;
+            jobError.hidden = false;
             if (!detail?.research) {
                 el('m1-research-empty').hidden = false;
             }
@@ -559,6 +715,7 @@ function wire() {
     };
     el('m1-btn-research').addEventListener('click', onResearchClick);
     el('m1-btn-research-rerun').addEventListener('click', onResearchClick);
+    el('m1-btn-job-research').addEventListener('click', onResearchClick);
 
     el('m1-btn-topics').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
@@ -710,6 +867,7 @@ export async function openCompanyDetail(id) {
     el('m1-industry').textContent = '';
     el('m1-status-text').textContent = '';
     el('m1-research-progress').hidden = true;
+    el('m1-job-progress').hidden = true;
     el('m1-research-empty').hidden = true;
     el('m1-research-body').hidden = true;
     el('m1-histories').replaceChildren();

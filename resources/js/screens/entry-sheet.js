@@ -712,8 +712,9 @@ export default async function init() {
         if (!validateInputs()) return;
         try {
             await saveInternal();
-            // 「保存」で保存して No.5 企業一覧へ移る（v0.4 4.1）
-            location.href = '/companies';
+            // 保存は遷移なしで、その場で完了を表示する（2026-12-10 の決定。
+            // v0.4 4.1 の「保存して No.5 企業一覧へ移る」は、この決定で変更）
+            showMessage('保存しました');
         } catch (err) {
             showMessage(err.message || '保存できませんでした');
         }

@@ -31,7 +31,8 @@ class CompanyResearchValidatorTest extends TestCase
                 'title' => '新工場の稼働', 'summary' => '新工場が稼働した。', 'published_at' => '2026-11-01',
                 'url' => 'https://example.invalid/news/1', 'source_name' => '架空新聞', 'label' => CompanyResearchValidator::FACT_LABEL,
             ]],
-            'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/recruit', 'source_type' => 'official']],
+            'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/recruit', 'source_type' => 'official', 'note' => '採用情報の公式ページ']],
+            'job_info' => ['text' => '生産設備の設計を担当する技術職を募集。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
         ];
     }
 

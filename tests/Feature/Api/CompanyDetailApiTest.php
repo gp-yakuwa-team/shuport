@@ -56,6 +56,9 @@ class CompanyDetailApiTest extends TestCase
             $table->json('source_links')->nullable();
             $table->text('topics_search_suggestions_html')->nullable();
             $table->json('topics_source_links')->nullable();
+            $table->string('research_stage')->nullable();
+            $table->json('research_search_queries')->nullable();
+            $table->json('topics_search_queries')->nullable();
             $table->timestamps();
             $table->unique(['user_id', 'normalized_company_name']);
         });
@@ -198,6 +201,9 @@ class CompanyDetailApiTest extends TestCase
             'source_links' => ['https://example.com/a'],
             'topics_search_suggestions_html' => '<div>トピックス候補</div>',
             'topics_source_links' => ['https://example.com/t'],
+            'research_stage' => 'searching',
+            'research_search_queries' => ['株式会社テスト 採用'],
+            'topics_search_queries' => ['株式会社テスト ニュース'],
         ]);
         $historyId = $this->addHistory($company->id, null, '検討中', '2026-11-20 10:00:00');
         $this->makeJob($company->id, '完了', now());
@@ -222,13 +228,16 @@ class CompanyDetailApiTest extends TestCase
                 'generated_at' => '2026-11-20T10:00:00+09:00',
                 'source_links' => ['https://example.com/a'],
                 'search_suggestions_html' => '<div>候補</div>',
+                'search_queries' => ['株式会社テスト 採用'],
             ],
             'topics' => [
                 'search_suggestions_html' => '<div>トピックス候補</div>',
                 'source_links' => ['https://example.com/t'],
+                'search_queries' => ['株式会社テスト ニュース'],
                 'fetched_at' => '2026-11-20T11:00:00+09:00',
             ],
             'research_status' => 'succeeded',
+            'research_stage' => 'searching',
             'status_histories' => [
                 ['id' => $historyId, 'from_status' => null, 'to_status' => '検討中', 'changed_at' => '2026-11-20T10:00:00+09:00'],
             ],
@@ -250,6 +259,7 @@ class CompanyDetailApiTest extends TestCase
         $response->assertJsonPath('data.research', null);
         $response->assertJsonPath('data.topics', null);
         $response->assertJsonPath('data.research_status', null);
+        $response->assertJsonPath('data.research_stage', null);
         $response->assertJsonPath('data.status_histories', []);
         $response->assertJsonPath('data.has_login_info', false);
         // キーを省略せずに null を返す（A.1）

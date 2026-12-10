@@ -1,9 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object", "additionalProperties": false,
-  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources"],
+  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources","job_info"],
   "properties": {
     "company_name": {"type": "string", "maxLength": 120},
+    "job_info": {"$ref": "#/$defs/factText"},
     "business_overview": {"$ref": "#/$defs/factText"},
     "strengths": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
     "weaknesses": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
@@ -39,11 +40,12 @@
       "type": "array", "maxItems": 10,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["title","url","source_type"],
+        "required": ["title","url","source_type","note"],
         "properties": {
           "title": {"type": "string", "maxLength": 200},
           "url": {"type": "string", "format": "uri", "pattern": "^https://"},
-          "source_type": {"enum": ["official","news","other"]}
+          "source_type": {"enum": ["official","news","other"]},
+          "note": {"type": "string", "maxLength": 200}
         }
       }
     }

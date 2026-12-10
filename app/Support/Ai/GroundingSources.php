@@ -37,21 +37,84 @@ final class GroundingSources
      */
     public static function sourceLinks(array $groundingMetadata): array
     {
+        return array_map(fn (array $source): string => $source['url'], self::sources($groundingMetadata));
+    }
+
+    /**
+     * 出典の一覧（URL・ページの題・短い説明）。URL と題は groundingChunks を正とし、
+     * 説明（note）だけを、整形結果（2段目）の sources から URL が一致するものの値で補う。
+     * https:// で始まるものだけを、出てきた順に重複なく返す。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @param  list<array<string, mixed>>  $stageSources  整形結果の sources（note の出どころ）
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    public static function sources(array $groundingMetadata, array $stageSources = []): array
+    {
+        $notes = [];
+
+        foreach ($stageSources as $source) {
+            $url = $source['url'] ?? null;
+            $note = $source['note'] ?? null;
+
+            if (is_string($url) && is_string($note)) {
+                $notes[$url] = $note;
+            }
+        }
+
         $chunks = $groundingMetadata['groundingChunks'] ?? [];
-        $links = [];
+        $sources = [];
 
         if (! is_array($chunks)) {
             return [];
         }
 
         foreach ($chunks as $chunk) {
-            $uri = is_array($chunk) ? ($chunk['web']['uri'] ?? null) : null;
+            $web = is_array($chunk) ? ($chunk['web'] ?? null) : null;
+            $uri = is_array($web) ? ($web['uri'] ?? null) : null;
 
-            if (is_string($uri) && str_starts_with($uri, 'https://') && filter_var($uri, FILTER_VALIDATE_URL) !== false) {
-                $links[$uri] = true;
+            if (! is_string($uri) || ! str_starts_with($uri, 'https://') || filter_var($uri, FILTER_VALIDATE_URL) === false) {
+                continue;
+            }
+
+            if (isset($sources[$uri])) {
+                continue;
+            }
+
+            $title = is_array($web) ? ($web['title'] ?? null) : null;
+
+            $sources[$uri] = [
+                'url' => $uri,
+                'title' => is_string($title) && trim($title) !== '' ? $title : null,
+                'note' => $notes[$uri] ?? '',
+            ];
+        }
+
+        return array_values($sources);
+    }
+
+    /**
+     * 実行された検索クエリ（groundingMetadata の webSearchQueries）。
+     * 文字列だけを、出てきた順に重複なく返す。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @return list<string>
+     */
+    public static function searchQueries(array $groundingMetadata): array
+    {
+        $queries = $groundingMetadata['webSearchQueries'] ?? [];
+        $result = [];
+
+        if (! is_array($queries)) {
+            return [];
+        }
+
+        foreach ($queries as $query) {
+            if (is_string($query) && trim($query) !== '') {
+                $result[$query] = true;
             }
         }
 
-        return array_keys($links);
+        return array_keys($result);
     }
 }

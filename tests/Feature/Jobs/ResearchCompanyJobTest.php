@@ -52,6 +52,9 @@ class ResearchCompanyJobTest extends TestCase
             $table->json('source_links')->nullable();
             $table->text('topics_search_suggestions_html')->nullable();
             $table->json('topics_source_links')->nullable();
+            $table->string('research_stage')->nullable();
+            $table->json('research_search_queries')->nullable();
+            $table->json('topics_search_queries')->nullable();
             $table->timestamps();
         });
         Schema::create('company_login_infos', function (Blueprint $table) {
@@ -163,7 +166,8 @@ class ResearchCompanyJobTest extends TestCase
                 ['title' => '新工場の稼働', 'summary' => '新工場が稼働した。', 'published_at' => '2026-11-01', 'url' => 'https://example.invalid/news/1', 'source_name' => '架空新聞', 'label' => CompanyResearchValidator::FACT_LABEL],
                 ['title' => '新製品の発表', 'summary' => '新製品を発表した。', 'published_at' => null, 'url' => 'https://example.invalid/news/2', 'source_name' => '架空通信', 'label' => CompanyResearchValidator::FACT_LABEL],
             ],
-            'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/recruit', 'source_type' => 'official']],
+            'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/a', 'source_type' => 'official', 'note' => '採用情報のまとめページ']],
+            'job_info' => ['text' => '生産設備の設計を担当する技術職を募集。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
         ];
     }
 
@@ -203,6 +207,7 @@ class ResearchCompanyJobTest extends TestCase
                 ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
                 ['web' => ['uri' => 'http://example.invalid/b', 'title' => 'b']],
             ],
+            'webSearchQueries' => ['株式会社サンプル精機 採用', 'サンプル精機 選考フロー'],
         ];
     }
 
@@ -259,7 +264,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertArrayNotHasKey('responseJsonSchema', $first['generationConfig']);
         $this->assertArrayNotHasKey('tools', $second);
         $this->assertSame('application/json', $second['generationConfig']['responseMimeType']);
-        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources'], $second['generationConfig']['responseJsonSchema']['required']);
+        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'job_info'], $second['generationConfig']['responseJsonSchema']['required']);
         // 2段目には、1段目の文章がそのまま渡る
         $this->assertSame("# 1段目の答え\n".$this->prose(), $second['contents'][0]['parts'][0]['text']);
 
@@ -280,8 +285,17 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertSame("新工場の稼働（2026-11-01）\n新工場が稼働した。\n出典：架空新聞 https://example.invalid/news/1\n\n新製品の発表\n新製品を発表した。\n出典：架空通信 https://example.invalid/news/2", $company->research_latest_topics);
         $this->assertNotNull($company->research_generated_at);
         $this->assertNotNull($company->topics_fetched_at);
-        $this->assertSame(['https://example.invalid/a'], json_decode($company->source_links, true));
+        // 出典は {url, title, note} の形（題は groundingChunks、note は整形結果の sources から URL 一致で補う）
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '採用情報のまとめページ']],
+            json_decode($company->source_links, true),
+        );
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
+        // 実行された検索クエリを控え、進み具合は実行していない状態に戻る。募集要項も生成結果で埋まる
+        $this->assertSame(['株式会社サンプル精機 採用', 'サンプル精機 選考フロー'], json_decode((string) $company->research_search_queries, true));
+        $this->assertNull($company->topics_search_queries);
+        $this->assertNull($company->research_stage);
+        $this->assertSame('生産設備の設計を担当する技術職を募集。', $company->job_info_text);
 
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了', 'progress_step' => 4]);
         $this->assertDatabaseHas('ai_usage_logs', ['id' => $this->usageLogId, 'input_tokens' => 400, 'output_tokens' => 600, 'model_name' => 'gemini-3.5-flash-lite']);
@@ -304,7 +318,10 @@ class ResearchCompanyJobTest extends TestCase
         // R-P01-16（2026年12月8日 決定A-5）：研究全体の検索候補・出典は今回の研究のものになり、トピックスの分は消える
         $company = DB::table('companies')->where('id', $this->companyId)->first();
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
-        $this->assertSame(['https://example.invalid/a'], json_decode((string) $company->source_links, true));
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '採用情報のまとめページ']],
+            json_decode((string) $company->source_links, true),
+        );
         $this->assertNull($company->topics_search_suggestions_html);
         $this->assertNull($company->topics_source_links);
     }
@@ -429,6 +446,8 @@ class ResearchCompanyJobTest extends TestCase
         Http::assertSentCount(1);
         $this->assertNoWorkersAi();
         $this->assertFailedWith('gemini_quota_or_cost_cap (model: gemini-3.5-flash-lite)');
+        // 失敗しても進み具合は実行していない状態に戻る
+        $this->assertNull(DB::table('companies')->where('id', $this->companyId)->value('research_stage'));
     }
 
     public function test_transient_error_is_retried_once_then_fails(): void
@@ -524,6 +543,47 @@ class ResearchCompanyJobTest extends TestCase
         $generatedAt = DB::table('companies')->where('id', $this->companyId)->value('research_generated_at');
         $this->assertTrue(Carbon::parse($generatedAt)->greaterThan($previous));
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_research_stage_follows_the_two_stages(): void
+    {
+        // 進み具合（research_stage）は、1段目の呼び出し中は searching、2段目の呼び出し中は formatting、
+        // 終わったら null に戻る（詳細APIのプログレスバー用。2026-12-10 のモーダル改善）
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $bodies = [
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding()),
+            $this->geminiBody($research),
+        ];
+        $stages = [];
+        $call = 0;
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => function () use (&$stages, &$call, $bodies) {
+                $stages[] = DB::table('companies')->where('id', $this->companyId)->value('research_stage');
+
+                return Http::response($bodies[$call++]);
+            },
+        ]);
+
+        $this->runJob();
+
+        $this->assertSame(['searching', 'formatting'], $stages);
+        $this->assertNull(DB::table('companies')->where('id', $this->companyId)->value('research_stage'));
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_empty_job_info_keeps_existing_text(): void
+    {
+        // 生成結果の募集要項が空のときは、今の募集要項を消さない
+        $research = $this->research();
+        $research['job_info'] = ['text' => '', 'uncertain' => true, 'label' => CompanyResearchValidator::FACT_LABEL];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame('【募集要項】生産設備の設計。問い合わせ 03-1234-5678 まで。架空大学 の先輩も在籍。', $company->job_info_text);
     }
 
     public function test_failed_redo_keeps_previous_research(): void

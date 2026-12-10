@@ -22,7 +22,7 @@ final class CompanyResearchValidator
 
     public const ANALYSIS_LABEL = 'AI分析情報';
 
-    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources'];
+    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'job_info'];
 
     private const TOPICS_TOP_KEYS = ['latest_topics', 'sources', 'uncertain'];
 
@@ -82,7 +82,7 @@ final class CompanyResearchValidator
 
         $year = substr($todayJst, 0, 4);
 
-        foreach (['business_overview', 'selection_flow'] as $key) {
+        foreach (['business_overview', 'selection_flow', 'job_info'] as $key) {
             $data[$key] = $this->factText($data[$key], $key, $year);
         }
 
@@ -337,6 +337,7 @@ final class CompanyResearchValidator
         $this->string($data['company_name'], '/company_name', 120);
         $this->factShape($data['business_overview'], '/business_overview');
         $this->factShape($data['selection_flow'], '/selection_flow');
+        $this->factShape($data['job_info'], '/job_info');
 
         foreach (['strengths', 'weaknesses'] as $key) {
             foreach ($this->list($data[$key], "/{$key}", 5) as $i => $item) {
@@ -385,14 +386,37 @@ final class CompanyResearchValidator
     private function sourcesShape(mixed $value): void
     {
         foreach ($this->list($value, '/sources', 10) as $i => $item) {
-            if ($this->object($item, "/sources/{$i}", ['title', 'url', 'source_type'])) {
-                /** @var array<string, mixed> $item */
-                $this->string($item['title'], "/sources/{$i}/title", 200);
-                $this->string($item['url'], "/sources/{$i}/url");
+            if (! is_array($item) || ($item !== [] && array_is_list($item))) {
+                $this->errors[] = "/sources/{$i}: must be an object";
 
-                if (! in_array($item['source_type'], ['official', 'news', 'other'], true)) {
-                    $this->errors[] = "/sources/{$i}/source_type: must be one of official, news, other";
-                }
+                continue;
+            }
+
+            // note は P-01 の整形結果だけが持つ（P-02 には無い）ため、必須にはしない
+            $missing = array_diff(['title', 'url', 'source_type'], array_keys($item));
+            $extra = array_diff(array_keys($item), ['title', 'url', 'source_type', 'note']);
+
+            foreach ($missing as $key) {
+                $this->errors[] = "/sources/{$i}/{$key}: is required";
+            }
+
+            foreach ($extra as $key) {
+                $this->errors[] = "/sources/{$i}/{$key}: is not allowed";
+            }
+
+            if ($missing !== []) {
+                continue;
+            }
+
+            $this->string($item['title'], "/sources/{$i}/title", 200);
+            $this->string($item['url'], "/sources/{$i}/url");
+
+            if (array_key_exists('note', $item)) {
+                $this->string($item['note'], "/sources/{$i}/note", 200);
+            }
+
+            if (! in_array($item['source_type'], ['official', 'news', 'other'], true)) {
+                $this->errors[] = "/sources/{$i}/source_type: must be one of official, news, other";
             }
         }
     }
