@@ -57,6 +57,9 @@
 }
 
 .calendar-band-row-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
     margin-bottom: 0.5rem;
     border: 1px solid #e2e8f0;
     border-radius: 0.75rem;
