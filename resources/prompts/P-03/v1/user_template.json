@@ -19,7 +19,7 @@
   },
   "free_entries": [{"title": "研究活動について", "body": "..."}],
   "questions": [
-    {"instruction": "志望動機：研究結果がある場合は事業概要・強みと接続。ない場合は企業名・業界・募集要項の範囲のみ。", "question_id": "q_1", "type": "motivation", "question_text": "当社を志望する理由を教えてください。", "max_chars": 400, "tone": "formal"},
-    {"instruction": "自己PR：強み→経験→活かし方の順で。", "question_id": "q_2", "type": "self_pr", "question_text": "自己PRをご記入ください。", "max_chars": 400, "tone": "formal"}
+    {"instruction": "志望動機：研究結果がある場合は事業概要・強みと接続。ない場合は企業名・業界・募集要項の範囲のみ。", "question_id": "q_1", "type": "motivation", "question_text": "当社を志望する理由を教えてください。", "max_chars": 400, "min_chars": 320, "tone": "formal"},
+    {"instruction": "自己PR：強み→経験→活かし方の順で。", "question_id": "q_2", "type": "self_pr", "question_text": "自己PRをご記入ください。", "max_chars": 400, "min_chars": 320, "tone": "formal"}
   ]
 }

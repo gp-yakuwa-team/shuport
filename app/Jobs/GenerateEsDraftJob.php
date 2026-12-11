@@ -150,9 +150,10 @@ class GenerateEsDraftJob extends AiJobBase
             $loginSecrets = $this->loginSecrets($cipher);
             $envelope = $this->buildInput($entrySheet, $company, $profile, $targets, $masker, $loginSecrets);
             $questionIds = $targets->map(fn (EsAnswer $answer): string => (string) $answer->id)->all();
+            $maxChars = $targets->mapWithKeys(fn (EsAnswer $answer): array => [(string) $answer->id => (int) $answer->max_chars])->all();
 
             // 4. Gemini（修復は1回）→ だめなら Workers AI に1回切り替える
-            [$validated, $model] = $this->generate($gemini, $workersAi, $validator, $envelope, $questionIds, $loginSecrets);
+            [$validated, $model] = $this->generate($gemini, $workersAi, $validator, $envelope, $questionIds, $maxChars, $loginSecrets);
 
             // 5. 1つのトランザクションで保存する
             $this->save($questions, $validated['answers'], $profile, $model);
@@ -281,6 +282,8 @@ class GenerateEsDraftJob extends AiJobBase
                 'type' => $type,
                 'question_text' => $mask($answer->question),
                 'max_chars' => (int) $answer->max_chars,
+                // 最低字数の実数（max_chars の80%）。モデルの割合の見積もりが弱いため、実数を添える
+                'min_chars' => self::minChars((int) $answer->max_chars),
                 'tone' => $this->tone,
             ];
         })->all();
@@ -305,13 +308,14 @@ class GenerateEsDraftJob extends AiJobBase
 
     /**
      * @param  list<string>  $questionIds
+     * @param  array<string, int>  $maxChars  question_id => max_chars
      * @param  list<string>  $loginSecrets
      * @return array{0: array{answers: array<string, array{answer: ?string, count: int, status: string}>, excluded: list<string>}, 1: string}
      *
      * @throws AiServiceException
      * @throws InvalidAiResponseException
      */
-    private function generate(GeminiApiService $gemini, WorkersAiApiService $workersAi, EsDraftValidator $validator, string $envelope, array $questionIds, array $loginSecrets): array
+    private function generate(GeminiApiService $gemini, WorkersAiApiService $workersAi, EsDraftValidator $validator, string $envelope, array $questionIds, array $maxChars, array $loginSecrets): array
     {
         $system = Prompt::system('P-03', 'system.txt', 'schema.json');
         $schema = Prompt::schema('P-03');
@@ -319,6 +323,8 @@ class GenerateEsDraftJob extends AiJobBase
         $userText = $envelope;
         // Gemini が使えない（キーが無い・課金の確認前）ときは、Gemini を呼ばずに切り替える
         $reason = 'gemini_configuration_error';
+        // 膨らまし修復の土台にした検証済みの結果。修復が失敗したり時間が足りなかったりしても、こちらを受け入れて終える
+        $accepted = null;
 
         if ($gemini->isAvailable()) {
             for ($attempt = 0; $attempt < 2; $attempt++) {
@@ -351,18 +357,114 @@ class GenerateEsDraftJob extends AiJobBase
                         );
                     }
 
-                    return [$this->validate($validator, $response->text, $questionIds, $loginSecrets, 'gemini_invalid_response'), $response->model];
+                    $validated = $this->validate($validator, $response->text, $questionIds, $loginSecrets, 'gemini_invalid_response');
                 } catch (InvalidAiResponseException $e) {
+                    // 膨らまし修復の応答が使えなくても、土台の検証済みの結果は受け入れる
+                    if ($accepted !== null) {
+                        return $accepted;
+                    }
+
                     $reason = $e->reason;
 
                     // 修復は1回だけ。検証のエラー（パスと理由）を添えて、同じ誤りを繰り返さないよう頼む
                     $userText = $envelope
                         ."\n\n# 前回の出力の誤り（同じ誤りを繰り返さない。簡潔に収める）\n- ".implode("\n- ", $e->errors !== [] ? $e->errors : [$e->reason]);
+
+                    continue;
                 }
+
+                $shortfalls = $this->shortfalls($validated, $maxChars);
+
+                if ($shortfalls === [] || $accepted !== null) {
+                    return [$validated, $response->model];
+                }
+
+                // 検証は通ったが文字数が足りない。修復（1回）で膨らませる。修復の後も届かなければ、そのまま受け入れる
+                $accepted = [$validated, $response->model];
+                $userText = $this->expansionText($envelope, $validated, $shortfalls);
+            }
+
+            if ($accepted !== null) {
+                return $accepted;
             }
         }
 
         return $this->generateWithWorkersAi($workersAi, $validator, $system, $schema, $envelope, $questionIds, $loginSecrets, $reason);
+    }
+
+    /** 最低字数（max_chars の80%。切り上げ） */
+    private static function minChars(int $maxChars): int
+    {
+        return (int) ceil($maxChars * 0.8);
+    }
+
+    /**
+     * 検証を通った回答のうち、文字数が最低字数に満たないものの一覧。
+     * 材料不足（insufficient_information）と、検証で捨てた回答（answer が null）は対象にしない。
+     * 字数は検証でサーバーが数え直した count を使う（モデルの自己申告は当てにしない）。
+     *
+     * @param  array{answers: array<string, array{answer: ?string, count: int, status: string}>, excluded: list<string>}  $validated
+     * @param  array<string, int>  $maxChars  question_id => max_chars
+     * @return array<string, array{count: int, min: int, target_min: int, max: int}> question_id => 今の字数と実数
+     */
+    private function shortfalls(array $validated, array $maxChars): array
+    {
+        $short = [];
+
+        foreach ($validated['answers'] as $questionId => $answer) {
+            $max = $maxChars[$questionId] ?? 0;
+
+            if ($max <= 0 || $answer['status'] !== 'draft' || $answer['answer'] === null) {
+                continue;
+            }
+
+            $min = self::minChars($max);
+
+            if ($answer['count'] < $min) {
+                $short[$questionId] = [
+                    'count' => $answer['count'],
+                    'min' => $min,
+                    'target_min' => (int) ceil($max * 0.9),
+                    'max' => $max,
+                ];
+            }
+        }
+
+        return $short;
+    }
+
+    /**
+     * 膨らまし修復の依頼文。元の封筒に、前回の回答と、足りない設問ごとの実数（今の字数・最低字数・目安）を添える。
+     *
+     * @param  array{answers: array<string, array{answer: ?string, count: int, status: string}>, excluded: list<string>}  $validated
+     * @param  array<string, array{count: int, min: int, target_min: int, max: int}>  $shortfalls
+     */
+    private function expansionText(string $envelope, array $validated, array $shortfalls): string
+    {
+        $lines = [
+            '# 前回の出力の不足（文字数が足りない設問を膨らます）',
+            '次の設問は、最低字数（max_chars の80%）に届いていません。入力の材料（企業研究・プロフィール・自由記入）にある内容の範囲で、具体的な行動・工夫・理由・結果を足して膨らましてください。材料に無い事実・数値・経験・役職・受賞・資格・期間は作らないでください。',
+        ];
+
+        foreach ($shortfalls as $questionId => $short) {
+            $lines[] = "- question_id: {$questionId}（今の字数：{$short['count']}字／最低字数：{$short['min']}字／目安：{$short['target_min']}〜{$short['max']}字）";
+        }
+
+        $lines[] = '対象でない設問の回答と status は、前回の出力のまま変えないでください。出力は、前回と同じ JSON Schema の全体（すべての設問分）です。';
+        $lines[] = '## 前回の出力';
+        $lines[] = (string) json_encode([
+            'answers' => array_map(
+                fn (string $questionId, array $answer): array => [
+                    'question_id' => $questionId,
+                    'answer' => $answer['answer'] ?? '',
+                    'status' => $answer['status'],
+                ],
+                array_keys($validated['answers']),
+                $validated['answers'],
+            ),
+        ], JSON_UNESCAPED_UNICODE);
+
+        return $envelope."\n\n".implode("\n", $lines);
     }
 
     /**

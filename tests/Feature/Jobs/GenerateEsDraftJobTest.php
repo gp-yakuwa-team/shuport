@@ -299,7 +299,11 @@ class GenerateEsDraftJobTest extends TestCase
 
     public function test_generates_all_drafts_in_one_request_and_transcribes_qualifications(): void
     {
-        Http::fake([self::GEMINI_URL => $this->gemini($this->answers())]);
+        // 最低字数（400字の80%＝320字）に届く回答なら、膨らましの修復は走らず送信は1回
+        $data = $this->answers();
+        $data['answers'][0]['answer'] = str_repeat('精密部品の設計に携わりたいと考えています。', 16);
+        $data['answers'][1]['answer'] = str_repeat('私の強みは粘り強さです。', 27);
+        Http::fake([self::GEMINI_URL => $this->gemini($data)]);
 
         $this->runJob();
 
@@ -309,8 +313,8 @@ class GenerateEsDraftJobTest extends TestCase
         $this->assertSame([$this->questionIds['motivation'], $this->questionIds['self_pr']], array_column($input['questions'], 'question_id'));
         $this->assertSame($this->entrySheetId, $input['es_group_id']);
 
-        $this->assertSame('精密部品の設計に携わりたいと考えています。', $this->draft('motivation'));
-        $this->assertSame('私の強みは粘り強さです。', $this->draft('self_pr'));
+        $this->assertSame($data['answers'][0]['answer'], $this->draft('motivation'));
+        $this->assertSame($data['answers'][1]['answer'], $this->draft('self_pr'));
         // R-P03-10：資格はマイページから1件1行で写す
         $this->assertSame("基本情報技術者（2025年6月取得）\nTOEIC 800点（2026年1月取得）", $this->draft('qualification'));
 
@@ -345,7 +349,9 @@ class GenerateEsDraftJobTest extends TestCase
         $this->assertSame(['es_group_id', 'es_name', 'company', 'profile', 'questions'], array_keys($input));
         $this->assertSame(['self_pr', 'gakuchika', 'strength', 'weakness', 'extra_activity', 'club_circle', 'hobby_skill'], array_keys($input['profile']));
         $this->assertSame('', $input['profile']['extra_activity']);
-        $this->assertSame(['instruction', 'question_id', 'type', 'question_text', 'max_chars', 'tone'], array_keys($input['questions'][0]));
+        $this->assertSame(['instruction', 'question_id', 'type', 'question_text', 'max_chars', 'min_chars', 'tone'], array_keys($input['questions'][0]));
+        $this->assertSame(400, $input['questions'][0]['max_chars']);
+        $this->assertSame(320, $input['questions'][0]['min_chars']);
         $this->assertSame('志望動機：研究結果がある場合は事業概要・強みと接続。ない場合は企業名・業界・募集要項の範囲のみ。', $input['questions'][0]['instruction']);
         $this->assertSame('passionate', $input['questions'][0]['tone']);
 
@@ -560,6 +566,79 @@ class GenerateEsDraftJobTest extends TestCase
 
         // UT-P03-09：修復1回 → Workers AI へ1回切り替え
         Http::assertSentCount(3);
+        $this->assertSame('完了', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+    }
+
+    public function test_short_answers_are_expanded_once_with_actual_numbers(): void
+    {
+        $long = $this->answers();
+        $long['answers'][0]['answer'] = str_repeat('精密部品の設計に携わりたいと考えています。', 16);
+        $long['answers'][1]['answer'] = str_repeat('私の強みは粘り強さです。', 27);
+        Http::fake([
+            self::GEMINI_URL => Http::sequence()
+                ->push($this->gemini($this->answers())->wait()->getBody()->getContents())
+                ->push($this->gemini($long)->wait()->getBody()->getContents()),
+        ]);
+
+        $this->runJob();
+
+        // 検証は通っても最低字数（400字の80%＝320字）に満たない回答は、修復で1回だけ膨らませる
+        Http::assertSentCount(2);
+        $this->assertSame($long['answers'][0]['answer'], $this->draft('motivation'));
+        $this->assertSame($long['answers'][1]['answer'], $this->draft('self_pr'));
+        $this->assertSame('完了', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+
+        // 膨らましの依頼には、設問ごとの実数（今の字数・最低字数・目安）を渡す
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'generativelanguage')
+            && str_contains((string) $request['contents'][0]['parts'][0]['text'], '前回の出力の不足')
+            && str_contains((string) $request['contents'][0]['parts'][0]['text'], '今の字数：21字／最低字数：320字／目安：360〜400字')
+            && str_contains((string) $request['contents'][0]['parts'][0]['text'], '今の字数：12字／最低字数：320字／目安：360〜400字'));
+    }
+
+    public function test_expansion_is_done_at_most_once_and_result_is_accepted_as_is(): void
+    {
+        Http::fake([self::GEMINI_URL => $this->gemini($this->answers())]);
+
+        $this->runJob();
+
+        // 膨らましは1回まで。修復の後も届かなければ、そのまま受け入れる（Workers AI へは切り替えない）
+        Http::assertSentCount(2);
+        $this->assertSame('完了', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+        $this->assertSame('精密部品の設計に携わりたいと考えています。', $this->draft('motivation'));
+        $this->assertSame('私の強みは粘り強さです。', $this->draft('self_pr'));
+    }
+
+    public function test_failed_expansion_falls_back_to_the_first_result(): void
+    {
+        $bad = $this->answers();
+        $bad['answers'][1]['question_id'] = 'unknown-id';
+        Http::fake([
+            self::GEMINI_URL => Http::sequence()
+                ->push($this->gemini($this->answers())->wait()->getBody()->getContents())
+                ->push($this->gemini($bad)->wait()->getBody()->getContents()),
+        ]);
+
+        $this->runJob();
+
+        // 膨らましの応答が検証を通らなくても、最初の検証済みの結果を受け入れて完了する
+        Http::assertSentCount(2);
+        $this->assertSame('完了', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+        $this->assertSame('精密部品の設計に携わりたいと考えています。', $this->draft('motivation'));
+    }
+
+    public function test_insufficient_information_does_not_trigger_expansion(): void
+    {
+        $data = $this->answers();
+        $data['answers'][0] = ['question_id' => $this->questionIds['motivation'], 'answer' => '', 'count' => 0, 'status' => 'insufficient_information'];
+        $data['answers'][1]['answer'] = str_repeat('私の強みは粘り強さです。', 27);
+        $data['warnings'] = ['志望動機の材料が足りません'];
+        Http::fake([self::GEMINI_URL => $this->gemini($data)]);
+
+        $this->runJob();
+
+        // 材料不足の設問は膨らましの対象にしない。ほかの回答が届いていれば送信は1回で、材料不足はそのまま保存する
+        Http::assertSentCount(1);
+        $this->assertSame('', $this->draft('motivation'));
         $this->assertSame('完了', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
     }
 
