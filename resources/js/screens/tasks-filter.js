@@ -1,4 +1,5 @@
 import { daysLeft, dueGroup } from '../lib/due-date.js';
+import { setupFilterPanel } from '../lib/filter-panel.js';
 
 // No.9 タスク一覧の「絞り込み・並び替え」のパネル（2026-12-10 の指示。文書の改訂待ち）。
 // API-32 に絞り込みと並び順の項目は無いため、取得した一覧を画面の中で絞り込む。
@@ -27,10 +28,7 @@ const normalize = (text) => text.normalize('NFKC').trim().toLowerCase();
 
 export function setupTaskFilter({ onChange }) {
     const byId = (id) => document.getElementById(id);
-    const root = byId('task-filter');
-    const button = byId('task-filter-button');
-    const panel = byId('task-filter-panel');
-    const badge = byId('task-filter-badge');
+    const { panel, showSummary, showCount } = setupFilterPanel('task');
     const search = byId('task-filter-company');
     const companyList = byId('task-filter-companies');
     const noMatch = byId('task-filter-no-company');
@@ -52,11 +50,10 @@ export function setupTaskFilter({ onChange }) {
         rows.forEach((row, key) => {
             row.checkbox.checked = companies.has(key);
         });
-        // パネルを閉じていても、条件が効いていることが分かるようにする
-        const count = Number(sort !== 'near') + dues.size + companies.size;
-        badge.textContent = String(count);
-        badge.hidden = count === 0;
-        button.toggleAttribute('data-active', count > 0);
+        showSummary('sort', [sortButtons.find((b) => b.dataset.sort === sort).textContent], sort !== 'near');
+        showSummary('due', dueButtons.filter((b) => dues.has(b.dataset.due)).map((b) => b.textContent));
+        showSummary('company', [...rows].filter(([key]) => companies.has(key)).map(([, row]) => row.label));
+        showCount(Number(sort !== 'near') + dues.size + companies.size);
     }
 
     function changed() {
@@ -70,7 +67,7 @@ export function setupTaskFilter({ onChange }) {
         groupByCompany(tasks).forEach(([key, name]) => {
             const item = document.createElement('li');
             const label = document.createElement('label');
-            label.className = 'flex min-h-10 cursor-pointer items-center gap-3 rounded text-sm text-slate-900 hover:bg-slate-50';
+            label.className = 'flex min-h-9 cursor-pointer items-center gap-3 rounded text-sm text-slate-900 hover:bg-slate-50';
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.className = 'h-[18px] w-[18px] shrink-0 cursor-pointer accent-navy';
@@ -87,7 +84,7 @@ export function setupTaskFilter({ onChange }) {
             count.className = 'shrink-0 text-xs text-slate-600';
             label.append(checkbox, text, count);
             item.append(label);
-            rows.set(key, { item, checkbox, count, name: normalize(name) });
+            rows.set(key, { item, checkbox, count, label: name, name: normalize(name) });
         });
         companies.forEach((key) => {
             if (!rows.has(key)) companies.delete(key);
@@ -118,30 +115,6 @@ export function setupTaskFilter({ onChange }) {
         });
         byId('task-filter-total').textContent = `${tasksInTab.filter((t) => matchesDue(t) && matchesCompany(t)).length}件`;
     }
-
-    // ---- 開け閉め ----
-
-    function toggle(open) {
-        panel.hidden = !open;
-        button.setAttribute('aria-expanded', String(open));
-        // 縦の狭い画面で下が隠れるときは、見える位置まで動かす
-        if (open) panel.scrollIntoView({ block: 'nearest' });
-    }
-
-    button.addEventListener('click', () => toggle(panel.hidden));
-    byId('task-filter-close').addEventListener('click', () => {
-        toggle(false);
-        button.focus();
-    });
-    root.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.isComposing || panel.hidden) return;
-        toggle(false);
-        button.focus();
-    });
-    // パネルの外を押すと閉じる（画面のスクロールバーを押したときは閉じない）
-    document.addEventListener('pointerdown', (e) => {
-        if (!panel.hidden && !root.contains(e.target) && e.target !== document.documentElement) toggle(false);
-    });
 
     // ---- 条件 ----
 

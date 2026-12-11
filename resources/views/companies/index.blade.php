@@ -6,7 +6,12 @@
 @section('content')
     {{-- 見出しの「企業一覧」、ボタンの「＋ 追加」、見出しを押して並べ替えることは、
          2026-12-07 の指示（画面詳細設計書 v0.5 4.2 と異なる。文書の改訂待ち）。
-         並べ替えは API-18 の項目に無いため、取得した一覧を画面の中で並べる --}}
+         並べ替えは API-18 の項目に無いため、取得した一覧を画面の中で並べる。
+         「絞り込み・並び替え」のパネルと、行の削除のボタンは、2026-12-11 の指示（文書の改訂待ち） --}}
+    @php
+        $chip = 'h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-navy aria-pressed:bg-brand-bg aria-pressed:text-navy';
+        $row = 'flex h-11 cursor-pointer list-none items-center gap-3 rounded text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden';
+    @endphp
     <div class="mx-auto max-w-280">
         <div class="mb-5 flex items-center justify-between">
             <div>
@@ -17,42 +22,96 @@
         </div>
 
         <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
-            <div class="grid grid-cols-1 items-end gap-5 md:grid-cols-2">
-                <div>
+            <div class="relative flex flex-wrap items-end justify-between gap-3">
+                <div class="min-w-[200px] flex-1 md:max-w-[480px]">
                     <label for="company-search" class="mb-2 block text-xs font-bold text-slate-600">企業名で検索</label>
                     <div class="relative">
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-brand-light">⌕</span>
                         <input id="company-search" type="search" maxlength="100" placeholder="企業名を入力" class="h-11 w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm outline-none focus:border-brand">
                     </div>
                 </div>
-                <div>
-                    <label for="company-status-filter" class="mb-2 block text-xs font-bold text-slate-600">選考ステータスで絞り込み</label>
-                    <select id="company-status-filter" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand">
-                        <option value="">すべて</option>
-                        @foreach ([
-                            '検討中', 'エントリー済み', '書類選考中', '一次面接',
-                            '二次面接', '最終面接', '内定', 'お見送り', '辞退',
-                        ] as $status)
-                            <option value="{{ $status }}">{{ $status }}</option>
-                        @endforeach
-                    </select>
+                {{-- 絞り込み・並び替え。処理は resources/js/screens/companies-filter.js --}}
+                <div id="company-filter">
+                    <button id="company-filter-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="company-filter-panel"
+                        class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-expanded:border-navy aria-expanded:bg-brand-bg aria-expanded:text-navy data-active:border-navy data-active:bg-brand-bg data-active:text-navy">
+                        <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"></path></svg>
+                        絞り込み・並び替え
+                        {{-- 効いている条件の数 --}}
+                        <span id="company-filter-badge" class="min-w-5 rounded-full bg-navy px-1.5 text-center text-xs font-bold leading-5 text-white" hidden></span>
+                        <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                    </button>
+                    <div id="company-filter-panel" role="dialog" aria-labelledby="company-filter-heading" class="absolute right-0 top-full z-10 mt-2 w-[320px] max-w-full scroll-mb-4 rounded-xl border border-slate-200 bg-white px-4 pb-2 pt-3 shadow-xl" hidden>
+                        <div class="flex items-center justify-between">
+                            <h2 id="company-filter-heading" class="text-base font-bold text-slate-900">絞り込み・並び替え</h2>
+                            <button id="company-filter-close" type="button" title="閉じる" aria-label="閉じる" class="-mr-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-700 outline-none transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand">
+                                <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                            </button>
+                        </div>
+                        {{-- 場所を取らないように、項目ごとに1行にたたみ、押した項目だけを開く（同じ name の details は1つだけ開く）。
+                             たたんだ行の右には、選んでいる内容を出す --}}
+                        {{-- 並びは、表の見出しを押したときと同じ。見出しで降順にしたときは data-desc の名前に変わる --}}
+                        <details name="company-filter" class="group border-b border-slate-200">
+                            <summary class="{{ $row }}">
+                                <span class="shrink-0 font-bold text-slate-900">並び替え</span>
+                                <span data-filter-summary="sort" class="ml-auto min-w-0 truncate text-slate-600 data-active:text-navy">更新が新しい順</span>
+                                <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                            </summary>
+                            <div role="group" aria-label="並び替え" class="flex flex-wrap gap-1.5 pb-3">
+                                <button type="button" data-filter-sort="" data-asc="更新が新しい順" aria-pressed="true" class="{{ $chip }}">更新が新しい順</button>
+                                <button type="button" data-filter-sort="deadline" data-asc="ES締切が近い順" data-desc="ES締切の逆順" aria-pressed="false" class="{{ $chip }}">ES締切が近い順</button>
+                                <button type="button" data-filter-sort="name" data-asc="企業名順" data-desc="企業名の逆順" aria-pressed="false" class="{{ $chip }}">企業名順</button>
+                                <button type="button" data-filter-sort="status" data-asc="選考ステータス順" data-desc="選考ステータスの逆順" aria-pressed="false" class="{{ $chip }}">選考ステータス順</button>
+                            </div>
+                        </details>
+                        <details name="company-filter" class="group border-b border-slate-200">
+                            <summary class="{{ $row }}">
+                                <span class="shrink-0 font-bold text-slate-900">選考ステータス</span>
+                                <span data-filter-summary="status" class="ml-auto min-w-0 truncate text-slate-600 data-active:text-navy">すべて</span>
+                                <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                            </summary>
+                            <div role="group" aria-label="選考ステータス" class="flex flex-wrap gap-1.5 pb-3">
+                                @foreach ([
+                                    '検討中', 'エントリー済み', '書類選考中', '一次面接',
+                                    '二次面接', '最終面接', '内定', 'お見送り', '辞退',
+                                ] as $status)
+                                    <button type="button" data-filter-status="{{ $status }}" aria-pressed="false" class="{{ $chip }}">{{ $status }}</button>
+                                @endforeach
+                            </div>
+                        </details>
+                        {{-- 選べる業界は、登録した企業がある業界だけ（API-18 の応答から決める） --}}
+                        <details id="company-filter-industry-group" name="company-filter" class="group border-b border-slate-200" hidden>
+                            <summary class="{{ $row }}">
+                                <span class="shrink-0 font-bold text-slate-900">業界</span>
+                                <span data-filter-summary="industry" class="ml-auto min-w-0 truncate text-slate-600 data-active:text-navy">すべて</span>
+                                <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                            </summary>
+                            {{-- 高さは4件半。5件目を半分見せて、スクロールできることを分かるようにする --}}
+                            <ul id="company-filter-industries" aria-label="業界" class="-mx-1 mb-2 max-h-[162px] overflow-y-auto overscroll-contain px-1"></ul>
+                        </details>
+                        <div class="flex items-center justify-between pt-2 text-sm">
+                            <button id="company-filter-reset" type="button" class="h-9 cursor-pointer rounded-lg px-1.5 text-navy outline-none transition hover:bg-brand-bg focus-visible:ring-2 focus-visible:ring-brand">リセット</button>
+                            <span id="company-filter-total" role="status" class="text-slate-900"></span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
-                <table class="w-full table-fixed text-left">
+                {{-- data-can-delete は、体験用アカウントでないと分かってから画面の処理で付ける（決定14） --}}
+                <table id="company-table" class="group w-full table-fixed text-left">
                     <thead id="company-sort-headers" class="bg-slate-50">
                         <tr class="h-12 divide-x divide-slate-100 text-xs text-slate-500">
-                            <th class="w-[28%] p-0 font-bold" aria-sort="none">
+                            <th class="p-0 font-bold" aria-sort="none">
                                 <button type="button" data-sort="name" class="flex h-12 w-full items-center gap-1.5 px-5 text-left font-bold transition hover:text-navy">企業名<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
-                            <th class="w-[24%] px-3 font-bold">業界</th>
-                            <th class="w-[24%] p-0 font-bold" aria-sort="none">
+                            <th class="w-[22%] px-3 font-bold">業界</th>
+                            <th class="w-[22%] p-0 font-bold" aria-sort="none">
                                 <button type="button" data-sort="status" class="flex h-12 w-full items-center gap-1.5 px-3 text-left font-bold transition hover:text-navy">選考ステータス<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
-                            <th class="w-[24%] p-0 font-bold" aria-sort="none">
+                            <th class="w-[22%] p-0 font-bold" aria-sort="none">
                                 <button type="button" data-sort="deadline" class="flex h-12 w-full items-center gap-1.5 px-3 text-left font-bold transition hover:text-navy">ES締切<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
+                            <th class="hidden w-14 p-0 group-data-can-delete:table-cell"><span class="sr-only">削除</span></th>
                         </tr>
                     </thead>
                     <tbody id="company-rows" class="divide-y divide-slate-100"></tbody>
@@ -60,6 +119,11 @@
             </div>
             <p id="company-empty" hidden class="py-10 text-center text-sm text-slate-500"></p>
         </section>
+    </div>
+
+    {{-- 企業を削除したときの通知。しばらくすると消える --}}
+    <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+        <p id="company-toast" class="flex max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden><span id="company-toast-name" class="truncate"></span><span class="shrink-0">」を削除しました</span></p>
     </div>
 
     @include('components.modals.company-detail')

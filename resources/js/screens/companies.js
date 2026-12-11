@@ -1,26 +1,36 @@
 import { api } from '../lib/api.js';
 import { SELECTION_STATUSES } from '../lib/constants.js';
+import { setupCompanyFilter } from './companies-filter.js';
 import { openCompanyDetail } from './modals/company-detail.js';
 
-// No.5 企業一覧。取得は API-18、選考ステータスの変更は API-20。
+const TRASH_SVG =
+    '<svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"></path></svg>';
+
+// No.5 企業一覧。取得は API-18、選考ステータスの変更は API-20、企業の削除は API-41。
 export default async function init() {
+    const table = document.getElementById('company-table');
     const tbody = document.getElementById('company-rows');
     const search = document.getElementById('company-search');
-    const statusFilter = document.getElementById('company-status-filter');
     const empty = document.getElementById('company-empty');
     const sortHeaders = document.getElementById('company-sort-headers');
     let companies = [];
     let requestNumber = 0;
     // 一覧の表示の状態（loading／error／ready）。並べ替えで描き直してよいのは ready のときだけ
     let listState = 'loading';
-    // 並べ替え（2026-12-07 の指示）。key が null のときは API-18 の並び（更新日時の新しい順）のまま
-    let sort = { key: null, dir: 'asc' };
     const collator = new Intl.Collator('ja');
     const initialParams = new URLSearchParams(location.search);
     const initialSearch = initialParams.get('search') ?? '';
     const initialStatus = initialParams.get('status') ?? '';
     search.value = initialSearch.slice(0, 100);
-    statusFilter.value = SELECTION_STATUSES.includes(initialStatus) ? initialStatus : '';
+
+    // 並べ替え（2026-12-07 の指示）と絞り込み。sort.key が null のときは API-18 の並び（更新日時の新しい順）のまま。
+    // ダッシュボードの選考状況から来たときは、そのステータスで絞り込んでおく
+    const state = {
+        sort: { key: null, dir: 'asc' },
+        statuses: new Set(SELECTION_STATUSES.includes(initialStatus) ? [initialStatus] : []),
+        industries: new Set(),
+    };
+    const panel = setupCompanyFilter({ state, onChange: applyConditions });
 
     function formatDate(value) {
         if (!value) return '—';
@@ -80,7 +90,8 @@ export default async function init() {
         },
     };
 
-    function sortedCompanies() {
+    function sortCompanies(companies) {
+        const { sort } = state;
         if (!sort.key) return companies;
         const compare = comparers[sort.key];
         const sign = sort.dir === 'asc' ? 1 : -1;
@@ -98,6 +109,7 @@ export default async function init() {
 
     // 見出しの印（↕：並べていない、▲：昇順、▼：降順）と aria-sort を、今の並びに合わせる
     function renderSortHeaders() {
+        const { sort } = state;
         sortHeaders.querySelectorAll('[data-sort]').forEach((button) => {
             const active = button.dataset.sort === sort.key;
             const icon = button.querySelector('[data-sort-icon]');
@@ -111,10 +123,19 @@ export default async function init() {
         });
     }
 
+    // 並べ替え・絞り込みを変えたときに描き直す
+    function applyConditions() {
+        renderSortHeaders();
+        // 読み込み中・失敗の表示は消さない（読み込みが終わったときに、この条件で描く）
+        if (listState === 'ready') render();
+    }
+
     function render() {
         listState = 'ready';
         tbody.replaceChildren();
-        sortedCompanies().forEach((company) => {
+        const shown = sortCompanies(panel.apply(companies));
+        panel.showCounts(companies);
+        shown.forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
             // 企業名は紺色の文字にし、押せることが分かるよう、カーソルを重ねると薄い灰色の地にする（2026-12-08 の指示）
@@ -129,13 +150,18 @@ export default async function init() {
                     </select>
                 </td>
                 <td class="px-3">${deadlineCell(company.es_deadline_at)}</td>
+                <td class="hidden p-0 text-center group-data-can-delete:table-cell">
+                    <button type="button" data-delete="${escapeHtml(company.id)}" title="削除" class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default disabled:opacity-40">${TRASH_SVG}</button>
+                </td>
             `;
+            // escapeHtml は引用符を変えないため、企業名は属性の文字列に埋め込まず、後から入れる
+            tr.querySelector('[data-delete]').setAttribute('aria-label', `「${company.company_name}」を削除`);
             tbody.append(tr);
         });
 
-        empty.hidden = companies.length > 0;
-        if (companies.length === 0) {
-            empty.textContent = search.value.trim() || statusFilter.value
+        empty.hidden = shown.length > 0;
+        if (shown.length === 0) {
+            empty.textContent = search.value.trim() || panel.isFiltered()
                 ? '条件に一致する企業が見つかりません'
                 : '登録されている企業がありません。「追加」から企業を登録してください';
         }
@@ -150,6 +176,7 @@ export default async function init() {
     // 読み込み中は、表の中に1行で示す（枠は先に出ている）
     function renderLoading() {
         listState = 'loading';
+        panel.showCounts(null);
         empty.hidden = true;
         const tr = document.createElement('tr');
         const td = document.createElement('td');
@@ -179,7 +206,6 @@ export default async function init() {
         const params = new URLSearchParams();
         const searchValue = search.value.trim();
         if (searchValue) params.set('search', searchValue);
-        if (statusFilter.value) params.set('status', statusFilter.value);
 
         let data;
         try {
@@ -204,10 +230,6 @@ export default async function init() {
         searchTimer = setTimeout(() => load(), 250);
     });
 
-    statusFilter.addEventListener('change', () => {
-        load();
-    });
-
     // 見出しを押すたびに、昇順 → 降順 → 最初の並び（更新日時の新しい順）と切り替える。
     // 昇順は、企業名は日本語の文字の順（かなは五十音順。漢字は読みでは並ばない）、
     // 選考ステータスは確定9種の順、ES締切は近い順
@@ -216,12 +238,11 @@ export default async function init() {
         if (!button) return;
 
         const key = button.dataset.sort;
-        if (sort.key !== key) sort = { key, dir: 'asc' };
-        else if (sort.dir === 'asc') sort = { key, dir: 'desc' };
-        else sort = { key: null, dir: 'asc' };
-        renderSortHeaders();
-        // 読み込み中・失敗の表示は消さない（読み込みが終わったときに、この並びで描く）
-        if (listState === 'ready') render();
+        if (state.sort.key !== key) state.sort = { key, dir: 'asc' };
+        else if (state.sort.dir === 'asc') state.sort = { key, dir: 'desc' };
+        else state.sort = { key: null, dir: 'asc' };
+        panel.refresh();
+        applyConditions();
     });
 
     tbody.addEventListener('change', async (event) => {
@@ -256,6 +277,55 @@ export default async function init() {
         const button = event.target.closest('[data-detail]');
         if (button) openCompanyDetail(button.dataset.detail);
     });
+
+    // ---- 企業の削除（API-41。2026-12-11 の指示で一覧からもできるようにした。文書の改訂待ち） ----
+
+    tbody.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-delete]');
+        const company = button && companies.find((item) => item.id === button.dataset.delete);
+        if (!company) return;
+
+        // 文言は基本設計書 4.5 No.41（M1 の「企業を削除」と同じ）。一覧では行を押し間違えやすいため、企業名を添える
+        if (!confirm(`「${company.company_name}」\n\nこの企業を削除すると、ES・予定・タスクも削除されます。元に戻せません。削除しますか`)) return;
+
+        button.disabled = true;
+        try {
+            await api(`/api/v1/companies/${encodeURIComponent(company.id)}`, { method: 'DELETE' });
+        } catch (error) {
+            button.disabled = false;
+            // 403・404 は、API の文をそのまま出す
+            alert([403, 404].includes(error.status) ? error.message : '企業を削除できませんでした。時間をおいて再度お試しください');
+            return;
+        }
+        showToast(company.company_name);
+        // 削除を待つ間に検索していたら、消した企業が応答に残ることがあるため、取り直す
+        if (listState !== 'ready') {
+            load();
+            return;
+        }
+        // キーボードの操作の位置を保つ。消した行の次の行（無ければ前の行、1件も無ければ検索欄）に移す
+        const index = [...tbody.querySelectorAll('[data-delete]')].findIndex((item) => item.dataset.delete === company.id);
+        companies = companies.filter((item) => item.id !== company.id);
+        render();
+        const rest = [...tbody.querySelectorAll('[data-delete]')];
+        (rest[Math.min(Math.max(index, 0), rest.length - 1)] ?? search).focus();
+    });
+
+    let toastTimer;
+    function showToast(name) {
+        const toast = document.getElementById('company-toast');
+        document.getElementById('company-toast-name').textContent = `「${name}`;
+        toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.hidden = true;
+        }, 5000);
+    }
+
+    // 体験用アカウントには削除のボタンを出さない（決定14。API-41 は 403）。分からないときは M1 と同じく出す
+    api('/api/v1/me')
+        .catch(() => null)
+        .then((me) => table.toggleAttribute('data-can-delete', !me?.is_demo));
 
     await load();
 

@@ -8,11 +8,11 @@ import { groupByCompany, setupTaskFilter } from './tasks-filter.js';
 // 初期表示は「すべて」で、未完了を上・完了済みを下に表示する（確定）。
 // 一覧は完了済みも含めて1回で取り、タブ・絞り込み・並び替えと区分は画面の中で行う
 // （区分・フォルダ・「元に戻す」は 2026-12-10 の指示。文書の改訂待ち）。
+// 編集（M3）は、行を押して開く。鉛筆のボタンは置かない（2026-12-11 の指示。文書の改訂待ち）。
 
 const svg = (cls, body) =>
     `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ALERT_SVG = svg('h-[18px] w-[18px] shrink-0', '<circle cx="12" cy="12" r="10"></circle><path d="M12 8v4M12 16h.01"></path>');
-const PENCIL_SVG = svg('h-[18px] w-[18px]', '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path>');
 const CHEVRON_RIGHT_SVG = svg('h-4 w-4 shrink-0 text-slate-600', '<path d="m9 18 6-6-6-6"></path>');
 const CHEVRON_DOWN_SVG = svg('h-4 w-4 shrink-0 text-slate-600', '<path d="m6 9 6 6 6-6"></path>');
 const FOLDER_SVG = svg('h-5 w-5 shrink-0 text-navy', '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>');
@@ -161,7 +161,7 @@ export default async function init() {
         const heading = el('h2', `flex items-center gap-2 text-base font-bold ${tone}`);
         if (icon) heading.innerHTML = icon;
         heading.append(el('span', 'min-w-0 truncate', title), el('span', 'shrink-0 text-sm font-normal', `${items.length}件`));
-        const rows = el('ul', `mt-2.5 divide-y divide-slate-200 rounded-xl border bg-white ${border}`);
+        const rows = el('ul', `mt-2.5 divide-y divide-slate-200 overflow-hidden rounded-xl border bg-white ${border}`);
         rows.append(...items.map((t) => taskRow(t, today)));
         section.append(heading, rows);
         return section;
@@ -247,10 +247,10 @@ export default async function init() {
     function taskRow(task, today) {
         // 期限は右端に1行で並べる。行そのものの幅が狭い（448px 未満）ときだけ、タスク名の下に出す
         const item = el('li', '@container');
-        const row = el('div', 'flex min-h-[67px] items-center py-2.5 pl-6 pr-3.5');
+        const row = el('div', 'flex min-h-[67px]');
 
-        // 押せる範囲を広げるため、チェックを余白付きの label で包む
-        const hit = el('label', '-my-3 -ml-3 mr-2 flex shrink-0 cursor-pointer p-3');
+        // チェックの列は、上下左の余白まで完了の切り替えにする（少しずれて押しても、編集を開かない）
+        const hit = el('label', 'flex shrink-0 cursor-pointer items-center pl-6 pr-3');
         const checkbox = el('input', 'h-5 w-5 cursor-pointer accent-navy');
         checkbox.type = 'checkbox';
         checkbox.checked = saving.get(task.id) ?? task.is_done;
@@ -261,7 +261,12 @@ export default async function init() {
 
         const main = el('div', 'min-w-0 flex-1 @md:flex @md:items-center @md:gap-4');
         const names = el('div', 'min-w-0 flex-1');
-        names.append(el('p', `break-words text-base ${task.is_done ? 'text-slate-600 line-through' : 'text-slate-900'}`, task.title));
+        // キーボードでも編集を開けるように、タスク名をボタンにする（押したときの処理は下の body）
+        const title = el('button', `block w-full cursor-pointer select-text break-words text-left text-base outline-none ${task.is_done ? 'text-slate-600 line-through' : 'text-slate-900'}`, task.title);
+        title.type = 'button';
+        title.setAttribute('aria-label', `「${task.title}」を編集`);
+        title.dataset.focusKey = `edit-${task.id}`;
+        names.append(title);
         if (task.company_name) names.append(el('p', 'mt-1 truncate text-xs text-slate-500', task.company_name));
 
         // 期限と残りの日数。期限当日は期限切れにしない
@@ -272,15 +277,23 @@ export default async function init() {
         due.append(date, dueBadge(task, left));
         main.append(names, due);
 
-        const edit = el('button', 'ml-2.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-700 outline-none transition hover:bg-slate-100 hover:text-navy focus-visible:ring-2 focus-visible:ring-brand');
-        edit.type = 'button';
-        edit.title = '編集';
-        edit.setAttribute('aria-label', `「${task.title}」を編集`);
-        edit.dataset.focusKey = `edit-${task.id}`;
-        edit.innerHTML = PENCIL_SVG;
-        edit.addEventListener('click', () => openTaskForm({ task, onSaved: load }));
+        // チェックの列の右側は、どこを押しても編集を開く
+        const body = el('div', 'flex min-w-0 flex-1 cursor-pointer items-center py-2.5 pl-2 pr-6 transition hover:bg-slate-100 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-brand');
+        body.append(main);
+        let selectedBefore = '';
+        body.addEventListener('pointerdown', () => {
+            selectedBefore = String(window.getSelection());
+        });
+        body.addEventListener('click', (e) => {
+            // コピーするために文字を選んだときは開かない（前から選んであった文字の上を押したときは開く）。
+            // detail が 0 のときは、キーボードで押している
+            const selected = String(window.getSelection());
+            if (e.detail > 0 && selected !== '' && selected !== selectedBefore) return;
+            // 完了の切り替えを送っている途中でも、切り替えた後の値を保存する
+            openTaskForm({ task: { ...task, is_done: saving.get(task.id) ?? task.is_done }, onSaved: load });
+        });
 
-        row.append(hit, main, edit);
+        row.append(hit, body);
         item.append(row);
         return item;
     }
