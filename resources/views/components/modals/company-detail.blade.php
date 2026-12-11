@@ -189,12 +189,17 @@
                 </section>
 
                 <section id="m1-tab-es" hidden class="mt-4 md:flex md:min-h-0 md:flex-1 md:flex-col">
-                    <p id="m1-es-empty" hidden class="text-slate-600">作成済みのESはありません</p>
-                    {{-- 表示する ES はプルダウンで選ぶ（2026-12-08 の指示）。選んだ ES の中身は API-24 で取る --}}
+                    <div id="m1-es-empty" hidden>
+                        <p class="text-slate-600">作成済みのESはありません</p>
+                        <button type="button" class="m1-es-create-btn mt-3 rounded-lg bg-navy px-5 py-2 text-sm text-white">新規作成</button>
+                    </div>
+                    {{-- 表示する ES はプルダウンで選ぶ（2026-12-08 の指示）。選んだ ES の中身は API-24 で取る。
+                         プルダウンの右の「新規作成」は、この企業を選んだ状態で ES 作成画面へ移る（2026-12-10 の決定） --}}
                     <div id="m1-es-picker" hidden class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
                         <label for="m1-es-select" class="shrink-0 text-sm font-bold text-slate-700">表示するES</label>
                         <select id="m1-es-select" class="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm"></select>
                         <span id="m1-es-count" class="shrink-0 text-xs text-slate-500"></span>
+                        <button type="button" class="m1-es-create-btn shrink-0 rounded-lg bg-navy px-4 py-2 text-sm text-white">新規作成</button>
                     </div>
                     <div id="m1-es-detail" hidden class="mt-5 md:flex md:min-h-0 md:flex-1 md:flex-col">
                         <div class="flex items-start justify-between gap-4">

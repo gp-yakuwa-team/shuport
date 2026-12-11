@@ -631,6 +631,14 @@ function wire() {
 
     el('m1-es-select').addEventListener('change', showSelectedEs);
 
+    // ES の「新規作成」：この企業を選んだ状態で ES 作成画面へ移る（作成画面は company_id で初期選択する）
+    modal.querySelectorAll('.m1-es-create-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (!confirmDiscardJob()) return;
+            location.href = `/entry-sheets/new?company_id=${companyId}`;
+        });
+    });
+
     // ④の募集要項：文字数の表示と、保存していない変更の印
     el('m1-job-info').addEventListener('input', () => {
         jobDirty = true;
