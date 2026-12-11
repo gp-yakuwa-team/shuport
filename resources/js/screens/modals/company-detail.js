@@ -243,10 +243,30 @@ function applyProgress(prefix) {
     const running = detail.research_status === 'queued' || detail.research_status === 'processing';
     wrap.hidden = !running;
     if (!running) return;
-    const state = progressState();
+    paintProgress(prefix, progressState());
+}
+
+function paintProgress(prefix, state) {
     el(`${prefix}-progress-bar`).style.width = `${state.pct}%`;
     el(`${prefix}-progress-pct`).textContent = `${state.pct}%`;
     el(`${prefix}-progress-text`).textContent = state.text;
+}
+
+// 開始を押した瞬間に、進み具合の実データが返る前でも、まず形だけのプログレスバーを出す
+// （2026-12-11 の指示）。出すのは最初の段（待ち）の形で、実データが返ったら applyProgress が合わせ直す
+function showProgressPlaceholder() {
+    const state = { pct: 15, text: '企業研究を受け付けました。' };
+    ['m1-research', 'm1-job'].forEach((prefix) => {
+        el(`${prefix}-progress`).hidden = false;
+        paintProgress(prefix, state);
+    });
+}
+
+// 開始に失敗したときは、形だけ出したプログレスバーを消す（もともと実行中なら、その表示を残す）
+function hideProgressPlaceholder() {
+    if (detail?.research_status === 'queued' || detail?.research_status === 'processing') return;
+    el('m1-research-progress').hidden = true;
+    el('m1-job-progress').hidden = true;
 }
 
 function renderResearch() {
@@ -661,6 +681,7 @@ function wire() {
         btn.disabled = true;
         el('m1-research-message').hidden = true;
         el('m1-job-error').hidden = true;
+        showProgressPlaceholder();
         try {
             await api(`/api/v1/companies/${companyId}/research`, { method: 'POST' });
             await loadDetail();
@@ -668,6 +689,7 @@ function wire() {
                 scheduleResearchPoll();
             }
         } catch (err) {
+            hideProgressPlaceholder();
             // 上限（429）などの確定文言は帯で出す（画面レイアウト v18 の図の形）。
             // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）。
             // 募集要項タブから始めたときにも分かるよう、④のエラー欄にも同じ文言を出す
