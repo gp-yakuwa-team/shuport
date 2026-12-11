@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use Tests\TestCase;
 
 /**
@@ -45,6 +46,47 @@ class CompanyListPageTest extends TestCase
         ], false);
         $response->assertDontSee('data-sort="industry"', false);
         $this->assertSame(3, substr_count($response->getContent(), 'aria-sort="none"'));
+    }
+
+    public function test_filter_panel_is_closed_at_first(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        $response->assertSeeInOrder(['id="company-search"', 'id="company-filter-button"', 'aria-expanded="false"'], false);
+        $this->assertMatchesRegularExpression('/<div id="company-filter-panel"[^>]* hidden>/', $response->getContent());
+        // 並び順の初期値は「更新が新しい順」（API-18 の並び順と同じ）。絞り込みは何も選ばれていない
+        $response->assertSeeInOrder([
+            '>並び替え</span>', 'data-filter-summary="sort"', '>更新が新しい順</span>',
+            'data-filter-sort="" data-asc="更新が新しい順" aria-pressed="true"',
+            'data-filter-sort="deadline"', 'data-filter-sort="name"', 'data-filter-sort="status"',
+            '>選考ステータス</span>', 'data-filter-summary="status"', '>すべて</span>',
+            '>業界</span>', 'data-filter-summary="industry"', '>すべて</span>',
+            'id="company-filter-industries"',
+            'リセット</button>',
+        ], false);
+        // 項目は3つともたたんでおく
+        $this->assertSame(3, substr_count($response->getContent(), '<details '));
+        $this->assertDoesNotMatchRegularExpression('/<details [^>]*\bopen\b/', $response->getContent());
+        // 業界の選択肢は、登録した企業がある業界だけを画面の処理で出す。ES締切では絞り込まない
+        $this->assertMatchesRegularExpression('/<details id="company-filter-industry-group"[^>]* hidden>/', $response->getContent());
+        $response->assertDontSee('data-filter-deadline', false);
+        // 選考ステータスは確定9種（DB定義書 v8 の companies）
+        $response->assertSeeInOrder(array_map(
+            fn (string $status) => 'data-filter-status="'.$status.'" aria-pressed="false"',
+            Company::SELECTION_STATUSES,
+        ), false);
+    }
+
+    public function test_delete_column_and_toast_are_hidden_at_first(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 削除の列は、体験用アカウントでないと分かってから画面の処理で出す（決定14）
+        $response->assertSee('<table id="company-table" class="group w-full table-fixed text-left">', false);
+        $response->assertSee('<th class="hidden w-14 p-0 group-data-can-delete:table-cell"><span class="sr-only">削除</span></th>', false);
+        $this->assertMatchesRegularExpression('/<p id="company-toast"[^>]* hidden>/', $response->getContent());
     }
 
     public function test_company_detail_modal_has_four_tabs(): void
