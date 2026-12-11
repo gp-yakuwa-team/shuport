@@ -20,7 +20,7 @@ export function bulletItems(text) {
     return items;
 }
 
-// 文章を空行で区切った塊に分ける純粋関数（想定面接質問・最新トピックスの組ごとの表示用）。
+// 文章を空行で区切った塊に分ける純粋関数（想定面接質問の組ごとの表示用）。
 export function textBlocks(text) {
     if (!text) return [];
     return String(text)

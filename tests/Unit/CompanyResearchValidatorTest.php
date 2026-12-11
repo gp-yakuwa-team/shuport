@@ -27,10 +27,6 @@ class CompanyResearchValidatorTest extends TestCase
             'weaknesses' => [['text' => '公開情報が少ない。', 'label' => CompanyResearchValidator::ANALYSIS_LABEL]],
             'selection_flow' => ['text' => '書類選考、一次面接、最終面接の順。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
             'interview_questions' => [['question' => '志望動機を教えてください。', 'answer_points' => ['設計への関心'], 'label' => CompanyResearchValidator::ANALYSIS_LABEL]],
-            'latest_topics' => [[
-                'title' => '新工場の稼働', 'summary' => '新工場が稼働した。', 'published_at' => '2026-11-01',
-                'url' => 'https://example.invalid/news/1', 'source_name' => '架空新聞', 'label' => CompanyResearchValidator::FACT_LABEL,
-            ]],
             'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/recruit', 'source_type' => 'official', 'note' => '採用情報の公式ページ']],
             'job_info' => ['text' => '生産設備の設計を担当する技術職を募集。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
         ];
@@ -112,7 +108,6 @@ class CompanyResearchValidatorTest extends TestCase
         $data['business_overview']['label'] = 'AI分析情報';
         $data['strengths'][0]['label'] = '事実';
         $data['interview_questions'][0]['label'] = 'x';
-        $data['latest_topics'][0]['label'] = 'y';
 
         $result = $this->validate($data)['result'];
 
@@ -120,7 +115,6 @@ class CompanyResearchValidatorTest extends TestCase
         $this->assertSame(CompanyResearchValidator::FACT_LABEL, $result['business_overview']['label']);
         $this->assertSame(CompanyResearchValidator::ANALYSIS_LABEL, $result['strengths'][0]['label']);
         $this->assertSame(CompanyResearchValidator::ANALYSIS_LABEL, $result['interview_questions'][0]['label']);
-        $this->assertSame(CompanyResearchValidator::FACT_LABEL, $result['latest_topics'][0]['label']);
     }
 
     public function test_not_grounded_is_rejected(): void
@@ -166,20 +160,17 @@ class CompanyResearchValidatorTest extends TestCase
         $this->assertContains('/sources/0/title: must not be empty', $errors);
     }
 
-    public function test_future_date_and_http_url_elements_are_removed(): void
+    public function test_http_url_source_is_removed(): void
     {
         $data = $this->response();
-        $data['latest_topics'][] = array_merge($data['latest_topics'][0], ['published_at' => '2026-12-03']);
-        $data['latest_topics'][] = array_merge($data['latest_topics'][0], ['url' => 'http://example.invalid/news/2']);
         $data['sources'][] = ['title' => 'x', 'url' => 'http://example.invalid', 'source_type' => 'other'];
 
         $validated = $this->validate($data);
 
-        // UT-P01-08（R-P01-06・07）
-        $this->assertCount(1, $validated['result']['latest_topics']);
+        // UT-P01-08（R-P01-06）
         $this->assertCount(1, $validated['result']['sources']);
-        $this->assertCount(3, $validated['warnings']);
-        $this->assertCount(3, $validated['excluded']);
+        $this->assertCount(1, $validated['warnings']);
+        $this->assertCount(1, $validated['excluded']);
     }
 
     public function test_remaining_tag_marks_fact_uncertain_without_restoring(): void

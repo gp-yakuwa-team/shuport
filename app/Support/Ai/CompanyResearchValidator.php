@@ -5,8 +5,7 @@ namespace App\Support\Ai;
 use App\Models\Company;
 
 /**
- * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）と、
- * P-02 最新トピックス再取得の応答の検証（4.11 3.2.3 の JSON Schema と 3.2.4 の R-P02。validateTopics）。
+ * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）。
  * Schema の形を確かめたあと、アプリ側の規則で、ラベルの付け直し・要素の除外・
  * uncertain の付け直しを行う。保存してはいけない応答は InvalidAiResponseException を投げる。
  * meta（provider・model・grounded・retrieved_at）は AI に書かせず、サーバー側で入れる。
@@ -22,9 +21,7 @@ final class CompanyResearchValidator
 
     public const ANALYSIS_LABEL = 'AI分析情報';
 
-    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'job_info'];
-
-    private const TOPICS_TOP_KEYS = ['latest_topics', 'sources', 'uncertain'];
+    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'];
 
     private const TAG = '/\[(?:電話番号|学校名|住所|メールアドレス|郵便番号|URL\d+)\]/u';
 
@@ -67,7 +64,7 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
         }
 
-        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
+        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
 
         // R-P01-09：検索候補も引用もない（grounded_unverified の発生条件はこれだけ。
         // grounded の印は整形結果の自己申告ではなく、この確認で決める）
@@ -91,52 +88,6 @@ final class CompanyResearchValidator
         }
 
         $data['interview_questions'] = $this->interviewQuestions($data['interview_questions']);
-        $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
-        $data['sources'] = $this->sources($data['sources']);
-        $data['meta'] = self::serverMeta($model);
-
-        return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
-    }
-
-    /**
-     * P-02 の応答の検証。R-P02-01（件数・文字数）は Schema の確認で失敗にし、
-     * R-P02-02（https）・03（未来の日付）は要素を除外し、R-P02-04（グラウンディング）は失敗にする。
-     * 置換タグ・個人情報の扱いは P-01 の最新トピックスと同じ。
-     *
-     * @param  array<string, mixed>  $data  AI の応答（JSON をデコードしたもの）
-     * @param  array<string, mixed>  $groundingMetadata  Gemini の groundingMetadata
-     * @param  string  $model  1段目に応答したモデル（meta のサーバー側生成に使う）
-     * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
-     *
-     * @throws InvalidAiResponseException
-     */
-    public function validateTopics(array $data, array $groundingMetadata, string $todayJst, string $model): array
-    {
-        $this->errors = [];
-        $this->warnings = [];
-        $this->excluded = [];
-
-        if ($this->object($data, '', self::TOPICS_TOP_KEYS)) {
-            $this->topicsShape($data['latest_topics']);
-            $this->sourcesShape($data['sources']);
-
-            if (! is_bool($data['uncertain'])) {
-                $this->errors[] = '/uncertain: must be a boolean';
-            }
-        }
-
-        if ($this->errors !== []) {
-            throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
-        }
-
-        /** @var array{latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, uncertain: bool} $data */
-
-        // R-P02-04：検索の記録が無い応答は保存しない（grounded_unverified の発生条件はこれだけ）
-        if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
-        }
-
-        $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
         $data['sources'] = $this->sources($data['sources']);
         $data['meta'] = self::serverMeta($model);
 
@@ -261,48 +212,6 @@ final class CompanyResearchValidator
     }
 
     /**
-     * 最新トピックス。R-P01-01・06・07・11・12・19。
-     *
-     * @param  list<array<string, mixed>>  $items
-     * @return list<array<string, mixed>>
-     */
-    private function latestTopics(array $items, string $todayJst): array
-    {
-        $kept = [];
-
-        foreach ($items as $index => $item) {
-            if (! str_starts_with((string) $item['url'], 'https://')) {
-                $this->exclude("/latest_topics/{$index}: url is not https");
-
-                continue;
-            }
-
-            if (is_string($item['published_at']) && $item['published_at'] > $todayJst) {
-                $this->exclude("/latest_topics/{$index}: published_at is in the future");
-
-                continue;
-            }
-
-            $joined = $item['title'].' '.$item['summary'];
-
-            if ($this->isRestoration($joined) || $this->hasPii($joined)) {
-                $this->exclude("/latest_topics/{$index}: discarded (personal information)");
-
-                continue;
-            }
-
-            if (preg_match(self::TAG, $joined) === 1) {
-                $this->warnings[] = "/latest_topics/{$index}: masking tag remains";
-            }
-
-            $item['label'] = self::FACT_LABEL;
-            $kept[] = $item;
-        }
-
-        return $kept;
-    }
-
-    /**
      * @param  list<array<string, mixed>>  $items
      * @return list<array<string, mixed>>
      */
@@ -361,26 +270,7 @@ final class CompanyResearchValidator
             }
         }
 
-        $this->topicsShape($data['latest_topics']);
         $this->sourcesShape($data['sources']);
-    }
-
-    private function topicsShape(mixed $value): void
-    {
-        foreach ($this->list($value, '/latest_topics', 5) as $i => $item) {
-            if ($this->object($item, "/latest_topics/{$i}", ['title', 'summary', 'published_at', 'url', 'source_name', 'label'])) {
-                /** @var array<string, mixed> $item */
-                $this->string($item['title'], "/latest_topics/{$i}/title", 200);
-                $this->string($item['summary'], "/latest_topics/{$i}/summary", 700);
-                $this->string($item['url'], "/latest_topics/{$i}/url");
-                $this->string($item['source_name'], "/latest_topics/{$i}/source_name", 120);
-                $this->string($item['label'], "/latest_topics/{$i}/label");
-
-                if ($item['published_at'] !== null && ! $this->isDate($item['published_at'])) {
-                    $this->errors[] = "/latest_topics/{$i}/published_at: must be null or a date (YYYY-MM-DD)";
-                }
-            }
-        }
     }
 
     private function sourcesShape(mixed $value): void
@@ -392,7 +282,7 @@ final class CompanyResearchValidator
                 continue;
             }
 
-            // note は P-01 の整形結果だけが持つ（P-02 には無い）ため、必須にはしない
+            // note は任意（出典の説明が無い応答もありうるため、必須にはしない）
             $missing = array_diff(['title', 'url', 'source_type'], array_keys($item));
             $extra = array_diff(array_keys($item), ['title', 'url', 'source_type', 'note']);
 
@@ -499,15 +389,6 @@ final class CompanyResearchValidator
         }
     }
 
-    private function isDate(mixed $value): bool
-    {
-        if (! is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) !== 1) {
-            return false;
-        }
-
-        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
-    }
-
     /**
      * @param  array<string, mixed>  $groundingMetadata
      */
@@ -521,7 +402,7 @@ final class CompanyResearchValidator
     }
 
     /**
-     * R-P01-09・R-P02-04 の検証エラーの文言。
+     * R-P01-09 の検証エラーの文言。
      * groundingMetadata 自体が応答に無いのか、あるが検索の記録が無いのかで文言を分け、
      * error_logs の記録だけで失敗の段階を切り分けられるようにする（診断用）。
      *

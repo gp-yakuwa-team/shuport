@@ -62,7 +62,6 @@ Route::prefix('v1')->group(function () {
         Route::post('/companies/{company_id}/login-info/password', [CompanyController::class, 'revealPassword'])
             ->middleware('supabase.session');                                       // API-23
         Route::post('/companies/{company_id}/research', [CompanyController::class, 'research']); // API-09
-        Route::post('/companies/{company_id}/topics/refresh', [CompanyController::class, 'refreshTopics']); // API-10
         Route::put('/companies/{company_id}/job-info', [CompanyController::class, 'updateJobInfo']); // API-43
         Route::delete('/companies/{company_id}', [CompanyController::class, 'destroy'])
             ->middleware('not.demo');                                               // API-41

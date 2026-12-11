@@ -45,16 +45,11 @@ class ResearchCompanyJobTest extends TestCase
             $table->text('research_weaknesses')->nullable();
             $table->text('research_selection_flow')->nullable();
             $table->text('research_interview_questions')->nullable();
-            $table->text('research_latest_topics')->nullable();
             $table->timestamp('research_generated_at')->nullable();
-            $table->timestamp('topics_fetched_at')->nullable();
             $table->text('search_suggestions_html')->nullable();
             $table->json('source_links')->nullable();
-            $table->text('topics_search_suggestions_html')->nullable();
-            $table->json('topics_source_links')->nullable();
             $table->string('research_stage')->nullable();
             $table->json('research_search_queries')->nullable();
-            $table->json('topics_search_queries')->nullable();
             $table->timestamps();
         });
         Schema::create('company_login_infos', function (Blueprint $table) {
@@ -162,10 +157,6 @@ class ResearchCompanyJobTest extends TestCase
                 ['question' => '志望動機は？', 'answer_points' => ['設計への関心', 'ものづくりの経験'], 'label' => CompanyResearchValidator::ANALYSIS_LABEL],
                 ['question' => '強みは？', 'answer_points' => ['粘り強さ'], 'label' => CompanyResearchValidator::ANALYSIS_LABEL],
             ],
-            'latest_topics' => [
-                ['title' => '新工場の稼働', 'summary' => '新工場が稼働した。', 'published_at' => '2026-11-01', 'url' => 'https://example.invalid/news/1', 'source_name' => '架空新聞', 'label' => CompanyResearchValidator::FACT_LABEL],
-                ['title' => '新製品の発表', 'summary' => '新製品を発表した。', 'published_at' => null, 'url' => 'https://example.invalid/news/2', 'source_name' => '架空通信', 'label' => CompanyResearchValidator::FACT_LABEL],
-            ],
             'sources' => [['title' => 'サンプル精機 公式採用サイト', 'url' => 'https://example.invalid/a', 'source_type' => 'official', 'note' => '採用情報のまとめページ']],
             'job_info' => ['text' => '生産設備の設計を担当する技術職を募集。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
         ];
@@ -264,7 +255,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertArrayNotHasKey('responseJsonSchema', $first['generationConfig']);
         $this->assertArrayNotHasKey('tools', $second);
         $this->assertSame('application/json', $second['generationConfig']['responseMimeType']);
-        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'job_info'], $second['generationConfig']['responseJsonSchema']['required']);
+        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'], $second['generationConfig']['responseJsonSchema']['required']);
         // 2段目には、1段目の文章がそのまま渡る
         $this->assertSame("# 1段目の答え\n".$this->prose(), $second['contents'][0]['parts'][0]['text']);
 
@@ -282,9 +273,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertSame("・一品物の設計対応力。\n・短納期の対応。", $company->research_strengths);
         $this->assertSame('・公開情報が少ない。', $company->research_weaknesses);
         $this->assertSame("質問：志望動機は？\n回答のポイント：設計への関心／ものづくりの経験\n\n質問：強みは？\n回答のポイント：粘り強さ", $company->research_interview_questions);
-        $this->assertSame("新工場の稼働（2026-11-01）\n新工場が稼働した。\n出典：架空新聞 https://example.invalid/news/1\n\n新製品の発表\n新製品を発表した。\n出典：架空通信 https://example.invalid/news/2", $company->research_latest_topics);
         $this->assertNotNull($company->research_generated_at);
-        $this->assertNotNull($company->topics_fetched_at);
         // 出典は {url, title, note} の形（整形結果の sources を正とし、題も整形結果のものを使う）
         $this->assertSame(
             [['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ']],
@@ -293,7 +282,6 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
         // 実行された検索クエリを控え、進み具合は実行していない状態に戻る。募集要項も生成結果で埋まる
         $this->assertSame(['株式会社サンプル精機 採用', 'サンプル精機 選考フロー'], json_decode((string) $company->research_search_queries, true));
-        $this->assertNull($company->topics_search_queries);
         $this->assertNull($company->research_stage);
         $this->assertSame('生産設備の設計を担当する技術職を募集。', $company->job_info_text);
 
@@ -302,28 +290,24 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseCount('error_logs', 0);
     }
 
-    public function test_research_sources_are_replaced_and_topics_sources_cleared(): void
+    public function test_research_sources_are_replaced_on_rerun(): void
     {
         DB::table('companies')->where('id', $this->companyId)->update([
             'search_suggestions_html' => '<div>前の候補</div>',
             'source_links' => json_encode(['https://example.invalid/old']),
-            'topics_search_suggestions_html' => '<div>トピックスの候補</div>',
-            'topics_source_links' => json_encode(['https://example.invalid/topics']),
         ]);
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($research)]);
 
         $this->runJob();
 
-        // R-P01-16（2026年12月8日 決定A-5）：研究全体の検索候補・出典は今回の研究のものになり、トピックスの分は消える
+        // R-P01-16：研究全体の検索候補・出典は、研究のたびに今回の研究のものになる
         $company = DB::table('companies')->where('id', $this->companyId)->first();
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
         $this->assertSame(
             [['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ']],
             json_decode((string) $company->source_links, true),
         );
-        $this->assertNull($company->topics_search_suggestions_html);
-        $this->assertNull($company->topics_source_links);
     }
 
     public function test_only_sources_cited_in_prose_are_saved(): void
@@ -365,7 +349,7 @@ class ResearchCompanyJobTest extends TestCase
     public function test_excluded_items_are_logged_and_job_still_completes(): void
     {
         $research = $this->research();
-        $research['latest_topics'][0]['url'] = 'http://example.invalid/news/1';
+        $research['sources'][0]['url'] = 'http://example.invalid/a';
         $text = json_encode($research, JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
 
@@ -373,7 +357,7 @@ class ResearchCompanyJobTest extends TestCase
 
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
         $this->assertDatabaseCount('error_logs', 1);
-        $this->assertDatabaseHas('error_logs', ['message' => 'research_items_excluded: /latest_topics/0: url is not https']);
+        $this->assertDatabaseHas('error_logs', ['message' => 'research_items_excluded: /sources/0: url is not https']);
     }
 
     public function test_invalid_format_is_repaired_once(): void

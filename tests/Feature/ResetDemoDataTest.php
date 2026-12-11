@@ -63,13 +63,9 @@ class ResetDemoDataTest extends TestCase
             $table->text('research_weaknesses')->nullable();
             $table->text('research_selection_flow')->nullable();
             $table->text('research_interview_questions')->nullable();
-            $table->text('research_latest_topics')->nullable();
             $table->timestamp('research_generated_at')->nullable();
-            $table->timestamp('topics_fetched_at')->nullable();
             $table->text('search_suggestions_html')->nullable();
-            $table->text('topics_search_suggestions_html')->nullable();
             $table->json('source_links')->nullable();
-            $table->json('topics_source_links')->nullable();
             $table->timestamps();
         });
         Schema::create('events', function (Blueprint $table) {
