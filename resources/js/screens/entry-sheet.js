@@ -288,10 +288,10 @@ export default async function init() {
             handle.setAttribute('aria-hidden', 'true');
             handle.innerHTML = GRIP_SVG;
             handle.addEventListener('pointerdown', (e) => startDrag(e, card, handle));
-            head.append(handle, el('span', 'text-xs text-slate-500', `設問 ${number}`));
+            head.append(handle, el('span', 'text-base font-bold text-navy', `設問 ${number}`));
             // 設問の種類を表示する（v0.4 4.2・4.3）
             head.append(
-                el('span', 'rounded-full bg-brand-bg px-2.5 py-0.5 text-[11px] font-bold text-navy', TYPE_LABELS[q.type] ?? q.type),
+                el('span', BADGE_CLS, TYPE_LABELS[q.type] ?? q.type),
             );
             const btnDelete = el(
                 'button',
@@ -315,7 +315,7 @@ export default async function init() {
             // 設問文と最大文字数
             const row = el('div', 'mt-3 flex items-end gap-3');
             const textField = el('div', 'min-w-0 flex-1');
-            const textLabel = el('label', 'flex items-center gap-2 text-xs text-slate-600');
+            const textLabel = el('label', 'flex items-center gap-2 text-sm font-bold text-navy');
             textLabel.htmlFor = `q-${index}-text`;
             textLabel.append('設問文', el('span', BADGE_CLS, '必須'));
             const textInput = el('input', INPUT_CLS);
@@ -329,7 +329,7 @@ export default async function init() {
             textField.append(textLabel, textInput);
 
             const maxField = el('div', 'w-[130px] shrink-0');
-            const maxLabel = el('label', 'block text-xs text-slate-600', '最大文字数');
+            const maxLabel = el('label', 'block text-sm font-bold text-navy', '最大文字数');
             maxLabel.htmlFor = `q-${index}-max`;
             const maxSelect = el('select', INPUT_CLS);
             maxSelect.id = `q-${index}-max`;
