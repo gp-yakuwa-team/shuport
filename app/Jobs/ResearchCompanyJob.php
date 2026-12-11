@@ -13,6 +13,7 @@ use App\Support\Ai\CompanyResearchText;
 use App\Support\Ai\CompanyResearchValidator;
 use App\Support\Ai\GeminiApiService;
 use App\Support\Ai\GeminiResponse;
+use App\Support\Ai\GroundingSourceResolver;
 use App\Support\Ai\GroundingSources;
 use App\Support\Ai\InvalidAiResponseException;
 use App\Support\Ai\PiiLeakBlockedException;
@@ -78,7 +79,7 @@ class ResearchCompanyJob extends AiJobBase
         parent::__construct($aiJobId);
     }
 
-    public function handle(GeminiApiService $gemini, PiiMasker $masker, CompanyResearchValidator $validator, LoginInfoCipher $cipher): void
+    public function handle(GeminiApiService $gemini, PiiMasker $masker, CompanyResearchValidator $validator, LoginInfoCipher $cipher, GroundingSourceResolver $sourceResolver): void
     {
         // 1. 「未処理」の行だけを「生成中」にする。できなければ終える
         if (! $this->claimStarted()) {
@@ -129,7 +130,7 @@ class ResearchCompanyJob extends AiJobBase
             $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
 
             // 7. 1つのトランザクションで保存する
-            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text);
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text, $sourceResolver);
 
             if ($validated['excluded'] !== []) {
                 ErrorRecorder::record(
@@ -275,7 +276,7 @@ class ResearchCompanyJob extends AiJobBase
      * @param  array<string, mixed>  $result
      * @param  array<string, mixed>  $groundingMetadata
      */
-    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose): void
+    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose, GroundingSourceResolver $sourceResolver): void
     {
         $columns = CompanyResearchText::columns($result) + [
             'research_generated_at' => now(),
@@ -283,7 +284,7 @@ class ResearchCompanyJob extends AiJobBase
 
         // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする（R-P01-16）
         $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? [], $prose);
+        $columns['source_links'] = $this->sourceLinks($groundingMetadata, $result['sources'] ?? [], $prose, $sourceResolver);
 
         // 進み具合は実行していない状態に戻し、実行された検索クエリを控える（2026-12-10 のモーダル改善）
         $columns['research_stage'] = null;
@@ -311,6 +312,38 @@ class ResearchCompanyJob extends AiJobBase
                 'output_tokens' => $this->outputTokens,
             ]);
         });
+    }
+
+    /**
+     * 保存する出典。優先順位は、整形結果（2段目）の出典 → 検索結果のリンクをサーバー側で
+     * 開いて作る出典（実際の URL とページの題）→ chunks 由来（題はドメイン名）。
+     * 1段目の答え（prose）は URL を本文に書かないため、2段目の出典は空になりやすく、
+     * その場合は検索結果のリンクから作る（2026-12-11 の作り直し）。
+     * リンクを開く処理の失敗で、研究自体を失敗にはしない。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @param  list<array<string, mixed>>  $stageSources
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    private function sourceLinks(array $groundingMetadata, array $stageSources, ?string $prose, GroundingSourceResolver $sourceResolver): array
+    {
+        $fromStage = GroundingSources::fromStage($groundingMetadata, $stageSources, $prose);
+
+        if ($fromStage !== []) {
+            return $fromStage;
+        }
+
+        try {
+            $resolved = $sourceResolver->resolve($groundingMetadata);
+
+            if ($resolved !== []) {
+                return $resolved;
+            }
+        } catch (Throwable) {
+            // 出典を作れなくても、研究の保存は続ける
+        }
+
+        return GroundingSources::sources($groundingMetadata, $stageSources, $prose);
     }
 
     /**

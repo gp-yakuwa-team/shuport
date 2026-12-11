@@ -145,6 +145,24 @@ class GroundingSourcesTest extends TestCase
         ], GroundingSources::sources($this->grounding(), $stage, $prose));
     }
 
+    public function test_from_stage_returns_empty_when_no_stage_source_is_grounded(): void
+    {
+        // fromStage はフォールバックせず、照合に通った整形結果だけを返す（後段の判断は呼び出し側）
+        $grounded = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+        ];
+        $ungrounded = [
+            ['title' => '無関係なページ', 'url' => 'https://unrelated.example.com/never-grounded', 'source_type' => 'other', 'note' => '検索で返っていない'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::fromStage($this->grounding(), $grounded, $prose));
+        $this->assertSame([], GroundingSources::fromStage($this->grounding(), $ungrounded, $prose));
+        $this->assertSame([], GroundingSources::fromStage($this->grounding(), [], $prose));
+    }
+
     public function test_stage_sources_without_prose_are_not_matched(): void
     {
         // prose が渡されなければ照合はせず、整形結果をそのまま使う（呼び出し側は常に prose を渡す）

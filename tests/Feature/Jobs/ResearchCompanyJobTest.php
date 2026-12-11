@@ -368,6 +368,71 @@ class ResearchCompanyJobTest extends TestCase
         );
     }
 
+    public function test_sources_are_resolved_from_chunk_links_when_stage_sources_are_empty(): void
+    {
+        // 1段目の答えに URL が書かれていないと、整形結果（2段目）の出典は空になる。
+        // その場合は、検索結果のリンクをサーバー側で開いて、実際の URL とページの題から出典を作る（2026-12-11 の作り直し）
+        $research = $this->research();
+        $research['sources'] = [];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $grounding = [
+            'searchEntryPoint' => ['renderedContent' => '<div class="chip">候補</div>'],
+            'groundingChunks' => [
+                ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.invalid']],
+                ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB', 'title' => 'example.invalid']],
+            ],
+            'webSearchQueries' => ['株式会社サンプル精機 採用'],
+        ];
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $grounding), $this->geminiBody($text)]);
+        Http::fake([
+            'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA' => Http::response('', 302, ['Location' => 'https://example.invalid/recruit']),
+            'https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB' => Http::response('', 302, ['Location' => 'https://example.invalid/company']),
+            'https://example.invalid/recruit' => Http::response('<html><head><title>サンプル精機 公式採用サイト</title></head></html>'),
+            'https://example.invalid/company' => Http::response('<html><head><title>サンプル精機 会社概要</title></head></html>'),
+        ]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame(
+            [
+                ['url' => 'https://example.invalid/recruit', 'title' => 'サンプル精機 公式採用サイト', 'note' => ''],
+                ['url' => 'https://example.invalid/company', 'title' => 'サンプル精機 会社概要', 'note' => ''],
+            ],
+            json_decode((string) $company->source_links, true),
+        );
+    }
+
+    public function test_sources_fall_back_to_chunks_when_chunk_links_cannot_be_resolved(): void
+    {
+        // 検索結果のリンクを開けなければ、従来どおり chunks 由来（題は chunks の値）にする。
+        // リンクを開く処理の失敗で、研究自体は失敗にしない
+        $research = $this->research();
+        $research['sources'] = [];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $grounding = [
+            'searchEntryPoint' => ['renderedContent' => '<div class="chip">候補</div>'],
+            'groundingChunks' => [
+                ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.invalid']],
+            ],
+            'webSearchQueries' => ['株式会社サンプル精機 採用'],
+        ];
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $grounding), $this->geminiBody($text)]);
+        Http::fake([
+            'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA' => Http::response('error', 500),
+        ]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame(
+            [['url' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.invalid', 'note' => '']],
+            json_decode((string) $company->source_links, true),
+        );
+    }
+
     public function test_excluded_items_are_logged_and_job_still_completes(): void
     {
         $research = $this->research();
