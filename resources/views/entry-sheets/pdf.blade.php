@@ -30,9 +30,6 @@
     .company-name {
         word-break: break-all;
     }
-    .es-title {
-        word-break: break-all;
-    }
     .question-text {
         word-break: break-all;
     }
@@ -55,9 +52,6 @@
         text-align: right;
     }
     .company-name {
-        font-size: 10.5pt;
-    }
-    .es-title {
         font-size: 10.5pt;
         margin-bottom: 4mm;
     }
@@ -145,7 +139,6 @@
     </tr>
 </table>
 <div class="company-name">{{ $entrySheet->company->company_name }}</div>
-<div class="es-title">{{ $entrySheet->title }}</div>
 
 <table class="profile">
     <tr>

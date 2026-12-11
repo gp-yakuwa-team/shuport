@@ -254,7 +254,8 @@ class EntrySheetPdfApiTest extends TestCase
 
         $this->assertStringContainsString('エントリーシート', $html);
         $this->assertStringContainsString('株式会社テスト', $html);
-        $this->assertStringContainsString('本選考用ES', $html);
+        // ES名は利用者が ES を見分けるための名前なので、PDF には出さない（ファイル名には使う）
+        $this->assertStringNotContainsString('本選考用ES', $html);
 
         // 個人情報の欄は見出しだけを置き、値は空欄で出す
         $this->assertSame(1, preg_match('/<table class="profile">(.*?)<\/table>/s', $html, $matches));
