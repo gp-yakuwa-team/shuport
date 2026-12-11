@@ -129,7 +129,7 @@ class ResearchCompanyJob extends AiJobBase
             $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
 
             // 7. 1つのトランザクションで保存する
-            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model);
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text);
 
             if ($validated['excluded'] !== []) {
                 ErrorRecorder::record(
@@ -275,24 +275,19 @@ class ResearchCompanyJob extends AiJobBase
      * @param  array<string, mixed>  $result
      * @param  array<string, mixed>  $groundingMetadata
      */
-    private function save(Company $company, array $result, array $groundingMetadata, string $model): void
+    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose): void
     {
         $columns = CompanyResearchText::columns($result) + [
             'research_generated_at' => now(),
-            'topics_fetched_at' => now(),
         ];
 
-        // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする。
-        // トピックスの再取得分は、新しい研究のトピックスと合わないので消す（R-P01-16。2026年12月8日 決定A-5）
+        // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする（R-P01-16）
         $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? []);
-        $columns['topics_search_suggestions_html'] = null;
-        $columns['topics_source_links'] = null;
+        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? [], $prose);
 
         // 進み具合は実行していない状態に戻し、実行された検索クエリを控える（2026-12-10 のモーダル改善）
         $columns['research_stage'] = null;
         $columns['research_search_queries'] = GroundingSources::searchQueries($groundingMetadata);
-        $columns['topics_search_queries'] = null;
 
         // 募集要項も生成結果で埋める。生成結果が空のときは、今の募集要項を消さない
         $jobInfo = $result['job_info']['text'] ?? null;

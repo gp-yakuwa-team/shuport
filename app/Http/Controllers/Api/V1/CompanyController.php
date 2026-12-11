@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreCompanyRequest;
 use App\Http\Requests\Api\V1\UpdateJobInfoRequest;
 use App\Jobs\AiJobBase;
-use App\Jobs\RefreshCompanyTopicsJob;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\Company;
@@ -167,61 +166,6 @@ class CompanyController extends Controller
     }
 
     /**
-     * API-10 最新トピックス再取得（API定義書 v18 6.6）。
-     * 他人の企業は 404。処理中の同じジョブがあれば 202 でその job_id を返す（決定25）。
-     * 上限到達時は 429、メインAIが使えない場合は 200 で topics_status = unavailable を返す。
-     */
-    public function refreshTopics(Request $request, string $companyId): JsonResponse
-    {
-        $company = $this->ownCompany($request, $companyId);
-
-        if ($company instanceof JsonResponse) {
-            return $company;
-        }
-
-        // 同じ企業のトピックスの二重投入を防ぐ（4.10 2.4）。確認から投入までをロックの中で行う。取れないときは SV 判断（2026-12-04）
-        try {
-            return Cache::lock('topics:'.$company->id, 10)->block(10, function () use ($request, $company): JsonResponse {
-                $inFlight = $this->inFlightJob($company->id, '最新トピックス再取得');
-
-                if ($inFlight !== null) {
-                    return response()->json(['data' => [
-                        'company_id' => $company->id,
-                        'job_id' => $inFlight->id,
-                        'topics_status' => 'queued',
-                        'estimated_seconds' => 30,
-                    ]], 202);
-                }
-
-                if (! AiUsageGate::researchAllowed($request->user()->id)) {
-                    return ProblemDetails::response(429, '本日の企業研究の上限（20回）に達しました。明日以降に再実行できます', $request);
-                }
-
-                if (! app(GeminiApiService::class)->isAvailable()) {
-                    return response()->json(['data' => [
-                        'company_id' => $company->id,
-                        'job_id' => null,
-                        'topics_status' => 'unavailable',
-                    ]]);
-                }
-
-                $usageLog = AiUsageGate::record($request->user()->id, (string) config('ai.gemini.model'), '最新トピックス再取得');
-                $job = AiJobBase::createRecord('最新トピックス再取得', $company->id);
-                RefreshCompanyTopicsJob::dispatch($job->id, $company->id, $request->user()->id, $usageLog->id);
-
-                return response()->json(['data' => [
-                    'company_id' => $company->id,
-                    'job_id' => $job->id,
-                    'topics_status' => 'queued',
-                    'estimated_seconds' => 30,
-                ]], 202);
-            });
-        } catch (LockTimeoutException) {
-            return $this->lockTimeoutResponse($request, $company->id, '最新トピックス再取得', 'topics_status');
-        }
-    }
-
-    /**
      * API-17 業界の候補: 企業名から業界の候補を1つ返す（No.6）。AI を同期で呼び、
      * AI生成の回数制限（1時間20回）の対象。総 deadline は15秒（仮。AI設計書 V5 3.2.4）。
      * 上限・AI の失敗・分類できない場合は 200 で industry=null を返す（R-P04-04）。
@@ -315,7 +259,7 @@ class CompanyController extends Controller
     /**
      * API-19 企業詳細取得: 企業詳細モーダル（M1）の①③④タブの内容と、選考ステータスの履歴を返す。
      * 他人の企業・存在しない企業は 404（詳細設計書 v5 付録A A.4）。
-     * research は research_generated_at、topics は topics_fetched_at が空なら null。
+     * research は research_generated_at が空なら null。
      * research_status は最新の企業研究ジョブの状態（API-11 と同じ形）。
      * entry_sheets は③タブの ES の一覧（設問と回答は含めない。中身は API-24。2026-11-28 決定 No.8）。
      */
@@ -336,18 +280,10 @@ class CompanyController extends Controller
             'weaknesses' => $company->research_weaknesses,
             'selection_flow' => $company->research_selection_flow,
             'interview_questions' => $company->research_interview_questions,
-            'latest_topics' => $company->research_latest_topics,
             'generated_at' => $attrs['research_generated_at'],
             'source_links' => $company->source_links,
             'search_suggestions_html' => $company->search_suggestions_html,
             'search_queries' => $company->research_search_queries,
-        ];
-
-        $topics = $company->topics_fetched_at === null ? null : [
-            'search_suggestions_html' => $company->topics_search_suggestions_html,
-            'source_links' => $company->topics_source_links,
-            'search_queries' => $company->topics_search_queries,
-            'fetched_at' => $attrs['topics_fetched_at'],
         ];
 
         $researchJob = AiJob::query()
@@ -377,7 +313,6 @@ class CompanyController extends Controller
             'job_info_text' => $company->job_info_text,
             'selection_status' => $company->selection_status,
             'research' => $research,
-            'topics' => $topics,
             'research_status' => $researchJob?->apiStatus(),
             'research_stage' => $company->research_stage,
             'status_histories' => $histories,

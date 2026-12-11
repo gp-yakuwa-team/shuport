@@ -5,8 +5,10 @@ namespace Tests\Feature\Api;
 use App\Models\EntrySheet;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
@@ -59,6 +61,13 @@ class EntrySheetPdfApiTest extends TestCase
             $table->integer('max_chars');
             $table->integer('sort_order');
             $table->text('ai_draft')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('user_profiles', function (Blueprint $table) {
+            $table->uuid('user_id')->primary();
+            $table->json('academic_background')->nullable();
+            $table->boolean('has_qualifications')->nullable();
+            $table->json('qualifications')->nullable();
             $table->timestamps();
         });
 
@@ -124,6 +133,59 @@ class EntrySheetPdfApiTest extends TestCase
         $this->app->instance(JwtVerifier::class, $verifier);
     }
 
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function insertProfile(array $attributes): void
+    {
+        DB::table('user_profiles')->insert(array_merge([
+            'user_id' => $this->userId,
+            'academic_background' => null,
+            'has_qualifications' => null,
+            'qualifications' => null,
+            'created_at' => now(), 'updated_at' => now(),
+        ], $attributes));
+    }
+
+    /**
+     * API-26 を呼び、PDF 用のビューに渡されたデータを受け取る。
+     *
+     * @return array<string, mixed>
+     */
+    private function requestPdfViewData(): array
+    {
+        $data = [];
+        View::creator('entry-sheets.pdf', function ($view) use (&$data): void {
+            $data = $view->getData();
+        });
+
+        $this->get(
+            '/api/v1/entry-sheets/'.$this->entrySheetId.'/pdf',
+            $this->headers($this->userId)
+        )->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        return $data;
+    }
+
+    /**
+     * PDF 用のビューの個人情報欄（table.profile）の中身を返す。
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function profileTableHtml(array $data): string
+    {
+        $html = view('entry-sheets.pdf', $data)->render();
+        $this->assertSame(1, preg_match('/<table class="profile">(.*?)<\/table>/s', $html, $matches));
+
+        return $matches[1];
+    }
+
     private function headers(string $userId): array
     {
         return ['Authorization' => 'Bearer '.$userId];
@@ -184,7 +246,11 @@ class EntrySheetPdfApiTest extends TestCase
     public function test_pdf_layout_has_blank_profile_fields_and_char_counts(): void
     {
         $entrySheet = EntrySheet::with(['company', 'answers'])->findOrFail($this->entrySheetId);
-        $html = view('entry-sheets.pdf', ['entrySheet' => $entrySheet])->render();
+        $html = view('entry-sheets.pdf', [
+            'entrySheet' => $entrySheet,
+            'educationLines' => [],
+            'qualificationLines' => [],
+        ])->render();
 
         $this->assertStringContainsString('エントリーシート', $html);
         $this->assertStringContainsString('株式会社テスト', $html);
@@ -201,6 +267,76 @@ class EntrySheetPdfApiTest extends TestCase
         $this->assertStringContainsString('13 / 400文字', $html);
         $this->assertStringContainsString('0 / 400文字', $html);
         $this->assertStringNotContainsString('AIの初案です。', $html);
+    }
+
+    public function test_pdf_shows_education_and_qualifications_from_mypage(): void
+    {
+        Carbon::setTestNow('2026-12-11 10:00:00');
+        $this->insertProfile([
+            'academic_background' => json_encode([
+                ['school_name' => 'テスト高等学校', 'department' => '', 'enrollment_ym' => '2019-04', 'graduation_ym' => '2022-03'],
+                ['school_name' => 'テスト大学', 'department' => '経済学部 経済学科', 'enrollment_ym' => '', 'graduation_ym' => '2026-12'],
+                ['school_name' => '<b>大学院</b>', 'department' => null, 'enrollment_ym' => null, 'graduation_ym' => '2029-03'],
+            ]),
+            'has_qualifications' => true,
+            'qualifications' => json_encode([
+                ['name' => '基本情報技術者', 'acquired_ym' => '2024-10'],
+                ['name' => 'TOEIC 800点', 'acquired_ym' => ''],
+            ]),
+        ]);
+
+        $data = $this->requestPdfViewData();
+
+        // 学歴は1件1行、登録順。入学年月が空なら入学の行を出さない。出力した月と同じか後なら「卒業見込」
+        $this->assertSame([
+            '2019年4月　テスト高等学校 入学',
+            '2022年3月　テスト高等学校 卒業',
+            '2026年12月　テスト大学 経済学部 経済学科 卒業見込',
+            '2029年3月　<b>大学院</b> 卒業見込',
+        ], $data['educationLines']);
+        // 資格は「{年}年{月}月　{資格名}」。取得年月が空なら資格名だけ
+        $this->assertSame([
+            '2024年10月　基本情報技術者',
+            'TOEIC 800点',
+        ], $data['qualificationLines']);
+
+        $profileHtml = $this->profileTableHtml($data);
+        $this->assertStringContainsString('2019年4月　テスト高等学校 入学<br>', $profileHtml);
+        $this->assertStringContainsString('2024年10月　基本情報技術者<br>', $profileHtml);
+        // 値はエスケープして出す
+        $this->assertStringContainsString('&lt;b&gt;大学院&lt;/b&gt;', $profileHtml);
+        $this->assertStringNotContainsString('<b>大学院</b>', $profileHtml);
+        // 学歴・資格以外の欄は空欄のまま
+        $this->assertSame(0, preg_match('/<td(?![^>]*profile-lines)[^>]*>\s*[^<\s]/u', $profileHtml));
+    }
+
+    public function test_pdf_without_mypage_is_output_with_blank_education_and_qualifications(): void
+    {
+        // マイページが未登録でも、必須の確認はせずに 200 で出力する（詳細設計書 v9 API-26）
+        $data = $this->requestPdfViewData();
+
+        $this->assertSame([], $data['educationLines']);
+        $this->assertSame([], $data['qualificationLines']);
+        $this->assertSame(0, preg_match('/<td[^>]*>\s*[^<\s]/u', $this->profileTableHtml($data)));
+    }
+
+    public function test_pdf_does_not_show_qualifications_unless_has_qualifications_is_true(): void
+    {
+        $qualifications = json_encode([['name' => '基本情報技術者', 'acquired_ym' => '2024-10']]);
+
+        foreach ([false, null] as $hasQualifications) {
+            DB::table('user_profiles')->delete();
+            $this->insertProfile([
+                'academic_background' => json_encode([]),
+                'has_qualifications' => $hasQualifications,
+                'qualifications' => $qualifications,
+            ]);
+
+            $data = $this->requestPdfViewData();
+
+            $this->assertSame([], $data['educationLines']);
+            $this->assertSame([], $data['qualificationLines']);
+        }
     }
 
     public function test_pdf_for_other_users_entry_sheet_is_404(): void

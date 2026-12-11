@@ -41,15 +41,80 @@ final class GroundingSources
     }
 
     /**
-     * 出典の一覧（URL・ページの題・短い説明）。URL と題は groundingChunks を正とし、
-     * 説明（note）だけを、整形結果（2段目）の sources から URL が一致するものの値で補う。
+     * 出典の一覧（URL・ページの題・短い説明）。整形結果（2段目）の sources を正とする。
+     * groundingChunks の題はドメイン名しか得られず、URL もリダイレクト URL になるため、
+     * 実際のページの題と URL が書ける整形結果を使う（2026-12-11 の決定）。
+     * 捏造を防ぐため、整形結果の URL が1段目の答え（prose）の本文に含まれているものだけを残す。
+     * 整形結果から1件も残らなかった場合は、groundingChunks 由来の一覧にフォールバックする
+     * （その場合の題はドメイン名、URL はリダイレクト URL になり、note は URL が一致した
+     * 整形結果のものだけが付く）。
      * https:// で始まるものだけを、出てきた順に重複なく返す。
      *
      * @param  array<string, mixed>  $groundingMetadata
-     * @param  list<array<string, mixed>>  $stageSources  整形結果の sources（note の出どころ）
+     * @param  list<array<string, mixed>>  $stageSources  整形結果の sources
+     * @param  string|null  $prose  1段目の答えの本文。渡されたときだけ、URL の照合をする
      * @return list<array{url: string, title: ?string, note: string}>
      */
-    public static function sources(array $groundingMetadata, array $stageSources = []): array
+    public static function sources(array $groundingMetadata, array $stageSources = [], ?string $prose = null): array
+    {
+        $fromStage = self::stageSources($stageSources, $prose);
+
+        if ($fromStage !== []) {
+            return $fromStage;
+        }
+
+        return self::chunkSources($groundingMetadata, $stageSources);
+    }
+
+    /**
+     * 整形結果（2段目）の sources から作る出典の一覧。題・URL・note は整形結果の値をそのまま使う。
+     *
+     * @param  list<array<string, mixed>>  $stageSources
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    private static function stageSources(array $stageSources, ?string $prose): array
+    {
+        $sources = [];
+
+        foreach ($stageSources as $source) {
+            $url = $source['url'] ?? null;
+
+            if (! is_string($url) || ! str_starts_with($url, 'https://') || filter_var($url, FILTER_VALIDATE_URL) === false) {
+                continue;
+            }
+
+            // 1段目の答えに無い URL は、実際に参照した出典とは言えないので残さない
+            if ($prose !== null && ! str_contains($prose, $url)) {
+                continue;
+            }
+
+            if (isset($sources[$url])) {
+                continue;
+            }
+
+            $title = $source['title'] ?? null;
+            $note = $source['note'] ?? null;
+
+            $sources[$url] = [
+                'url' => $url,
+                'title' => is_string($title) && trim($title) !== '' ? $title : null,
+                'note' => is_string($note) ? $note : '',
+            ];
+        }
+
+        return array_values($sources);
+    }
+
+    /**
+     * groundingChunks から作る出典の一覧（フォールバック用）。題は chunks の値
+     * （ドメイン名になる）、URL は chunks の値（リダイレクト URL になる）で、
+     * note だけを、整形結果の sources から URL が一致するものの値で補う。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @param  list<array<string, mixed>>  $stageSources
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    private static function chunkSources(array $groundingMetadata, array $stageSources): array
     {
         $notes = [];
 

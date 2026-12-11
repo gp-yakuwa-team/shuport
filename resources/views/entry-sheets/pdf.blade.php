@@ -82,6 +82,12 @@
     .profile .tall {
         height: 16mm;
     }
+    /* 学歴・資格はマイページの内容を1件1行で出す（帳票 5.1）。行が多いときは欄が伸びる */
+    .profile .profile-lines {
+        padding: 1mm 2mm;
+        vertical-align: top;
+        word-break: break-all;
+    }
     .question {
         margin-bottom: 6mm;
         page-break-inside: avoid;
@@ -160,11 +166,11 @@
     </tr>
     <tr>
         <th class="tall">学歴</th>
-        <td colspan="3" class="tall"></td>
+        <td colspan="3" class="tall profile-lines">@foreach ($educationLines as $line){{ $line }}@if (! $loop->last)<br>@endif @endforeach</td>
     </tr>
     <tr>
         <th class="tall">資格</th>
-        <td colspan="3" class="tall"></td>
+        <td colspan="3" class="tall profile-lines">@foreach ($qualificationLines as $line){{ $line }}@if (! $loop->last)<br>@endif @endforeach</td>
     </tr>
 </table>
 

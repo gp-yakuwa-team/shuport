@@ -49,16 +49,11 @@ class CompanyDetailApiTest extends TestCase
             $table->text('research_weaknesses')->nullable();
             $table->text('research_selection_flow')->nullable();
             $table->text('research_interview_questions')->nullable();
-            $table->text('research_latest_topics')->nullable();
             $table->timestamp('research_generated_at')->nullable();
-            $table->timestamp('topics_fetched_at')->nullable();
             $table->text('search_suggestions_html')->nullable();
             $table->json('source_links')->nullable();
-            $table->text('topics_search_suggestions_html')->nullable();
-            $table->json('topics_source_links')->nullable();
             $table->string('research_stage')->nullable();
             $table->json('research_search_queries')->nullable();
-            $table->json('topics_search_queries')->nullable();
             $table->timestamps();
             $table->unique(['user_id', 'normalized_company_name']);
         });
@@ -194,16 +189,11 @@ class CompanyDetailApiTest extends TestCase
             'research_weaknesses' => '弱み',
             'research_selection_flow' => '選考フロー',
             'research_interview_questions' => '想定質問',
-            'research_latest_topics' => 'トピックス',
             'research_generated_at' => now(),
-            'topics_fetched_at' => now()->addHour(),
             'search_suggestions_html' => '<div>候補</div>',
             'source_links' => ['https://example.com/a'],
-            'topics_search_suggestions_html' => '<div>トピックス候補</div>',
-            'topics_source_links' => ['https://example.com/t'],
             'research_stage' => 'searching',
             'research_search_queries' => ['株式会社テスト 採用'],
-            'topics_search_queries' => ['株式会社テスト ニュース'],
         ]);
         $historyId = $this->addHistory($company->id, null, '検討中', '2026-11-20 10:00:00');
         $this->makeJob($company->id, '完了', now());
@@ -224,17 +214,10 @@ class CompanyDetailApiTest extends TestCase
                 'weaknesses' => '弱み',
                 'selection_flow' => '選考フロー',
                 'interview_questions' => '想定質問',
-                'latest_topics' => 'トピックス',
                 'generated_at' => '2026-11-20T10:00:00+09:00',
                 'source_links' => ['https://example.com/a'],
                 'search_suggestions_html' => '<div>候補</div>',
                 'search_queries' => ['株式会社テスト 採用'],
-            ],
-            'topics' => [
-                'search_suggestions_html' => '<div>トピックス候補</div>',
-                'source_links' => ['https://example.com/t'],
-                'search_queries' => ['株式会社テスト ニュース'],
-                'fetched_at' => '2026-11-20T11:00:00+09:00',
             ],
             'research_status' => 'succeeded',
             'research_stage' => 'searching',
@@ -257,30 +240,14 @@ class CompanyDetailApiTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertJsonPath('data.research', null);
-        $response->assertJsonPath('data.topics', null);
         $response->assertJsonPath('data.research_status', null);
         $response->assertJsonPath('data.research_stage', null);
         $response->assertJsonPath('data.status_histories', []);
         $response->assertJsonPath('data.has_login_info', false);
         // キーを省略せずに null を返す（A.1）
         $this->assertArrayHasKey('research', $response->json('data'));
-        $this->assertArrayHasKey('topics', $response->json('data'));
+        $this->assertArrayNotHasKey('topics', $response->json('data'));
         $this->assertArrayHasKey('research_status', $response->json('data'));
-    }
-
-    public function test_show_topics_has_null_fields_before_first_refresh(): void
-    {
-        // 最初の企業研究で topics_fetched_at も入る（4.10 BG-01）。再取得前は候補・出典が空
-        $company = $this->makeCompany($this->userId, [
-            'research_generated_at' => now(),
-            'topics_fetched_at' => now(),
-        ]);
-
-        $response = $this->getJson("/api/v1/companies/{$company->id}", $this->headers($this->userId));
-
-        $response->assertJsonPath('data.topics.search_suggestions_html', null);
-        $response->assertJsonPath('data.topics.source_links', null);
-        $this->assertNotNull($response->json('data.topics.fetched_at'));
     }
 
     public function test_show_without_token_returns_401(): void
@@ -333,7 +300,6 @@ class CompanyDetailApiTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-20 23:30:00', 'Asia/Tokyo'));
         $company = $this->makeCompany($this->userId, [
             'research_generated_at' => now(),
-            'topics_fetched_at' => now(),
         ]);
         $this->addHistory($company->id, null, '検討中', '2026-11-20 23:30:00');
 
@@ -343,7 +309,6 @@ class CompanyDetailApiTest extends TestCase
             $data['created_at'],
             $data['updated_at'],
             $data['research']['generated_at'],
-            $data['topics']['fetched_at'],
             $data['status_histories'][0]['changed_at'],
         ] as $value) {
             $this->assertSame('2026-11-20T23:30:00+09:00', $value);
@@ -370,7 +335,7 @@ class CompanyDetailApiTest extends TestCase
         $company = $this->makeCompany($this->userId);
         $this->makeJob($company->id, '完了', now()->subDays(1));
         $this->makeJob($company->id, '生成中', now()->subMinute());
-        $this->makeJob($company->id, '失敗', now(), '最新トピックス再取得');
+        $this->makeJob($company->id, '失敗', now(), 'ES生成');
 
         $response = $this->getJson("/api/v1/companies/{$company->id}", $this->headers($this->userId));
 

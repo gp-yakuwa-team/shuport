@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Support\Ai\GroundingSources;
+use Tests\TestCase;
+
+/**
+ * 出典の取り出し（GroundingSources::sources）。
+ * 整形結果（2段目）の sources を正とし、1段目の答え（prose）に含まれる URL だけを残す。
+ * 1件も残らなければ groundingChunks 由来にフォールバックする（2026-12-11 の決定）。値はすべて架空のもの。
+ */
+class GroundingSourcesTest extends TestCase
+{
+    /**
+     * @return array<string, mixed>
+     */
+    private function grounding(): array
+    {
+        return [
+            'groundingChunks' => [
+                ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.co.jp']],
+                ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.co.jp']],
+                ['web' => ['uri' => 'http://example.co.jp/insecure', 'title' => 'example.co.jp']],
+            ],
+            'webSearchQueries' => ['架空商事 採用'],
+        ];
+    }
+
+    public function test_stage_sources_in_prose_are_used_with_their_titles(): void
+    {
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+            ['title' => '架空商事の新製品', 'url' => 'https://news.example.co.jp/article/1', 'source_type' => 'news', 'note' => '新製品の発表'],
+        ];
+        $prose = '事業概要。（出典：https://example.co.jp/recruit）新製品を発表した。（出典：https://news.example.co.jp/article/1）';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+            ['url' => 'https://news.example.co.jp/article/1', 'title' => '架空商事の新製品', 'note' => '新製品の発表'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_source_not_in_prose_is_dropped(): void
+    {
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+            ['title' => '書かれていないページ', 'url' => 'https://example.co.jp/never-cited', 'source_type' => 'other', 'note' => '本文に無い'],
+        ];
+        $prose = '事業概要。（出典：https://example.co.jp/recruit）';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_falls_back_to_chunks_when_no_stage_source_remains(): void
+    {
+        $stage = [
+            ['title' => '書かれていないページ', 'url' => 'https://example.co.jp/never-cited', 'source_type' => 'other', 'note' => '本文に無い'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
+
+        // フォールバックでは題は chunks の値（ドメイン名）、URL はリダイレクト URL になる。
+        // note は、整形結果に同じ URL のものが無いので付かない
+        $this->assertSame([
+            ['url' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.co.jp', 'note' => ''],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_falls_back_to_chunks_when_stage_sources_are_empty(): void
+    {
+        $this->assertSame([
+            ['url' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', 'title' => 'example.co.jp', 'note' => ''],
+        ], GroundingSources::sources($this->grounding(), [], '本文'));
+    }
+
+    public function test_stage_sources_are_filtered_to_https_and_deduplicated(): void
+    {
+        $stage = [
+            ['title' => 'http のページ', 'url' => 'http://example.co.jp/a', 'source_type' => 'other', 'note' => ''],
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '1件目'],
+            ['title' => '採用情報（重複）', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '2件目'],
+        ];
+        $prose = '出典：http://example.co.jp/a と https://example.co.jp/recruit';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '1件目'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_sources_without_prose_are_not_matched(): void
+    {
+        // prose が渡されなければ照合はせず、整形結果をそのまま使う（呼び出し側は常に prose を渡す）
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official'],
+        ];
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => ''],
+        ], GroundingSources::sources($this->grounding(), $stage));
+    }
+}

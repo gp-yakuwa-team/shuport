@@ -53,8 +53,8 @@ class Company extends Model
     protected $guarded = [];
 
     /**
-     * source_links・topics_source_links は jsonb（出典の配列。要素は URL の文字列か
-     * {url, title, note} の組）。research_search_queries・topics_search_queries は
+     * source_links は jsonb（出典の配列。要素は URL の文字列か
+     * {url, title, note} の組）。research_search_queries は
      * 実行された検索クエリの jsonb。いずれも配列で読み書きする。
      *
      * @return array<string, string>
@@ -63,11 +63,8 @@ class Company extends Model
     {
         return [
             'research_generated_at' => 'datetime',
-            'topics_fetched_at' => 'datetime',
             'source_links' => 'array',
-            'topics_source_links' => 'array',
             'research_search_queries' => 'array',
-            'topics_search_queries' => 'array',
         ];
     }
 

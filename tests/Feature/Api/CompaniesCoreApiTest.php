@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Api;
 
-use App\Jobs\RefreshCompanyTopicsJob;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\Company;
@@ -299,102 +298,20 @@ class CompaniesCoreApiTest extends TestCase
         $this->assertSame($logs + 1, DB::table('ai_usage_logs')->where('purpose', '企業研究')->count());
     }
 
-    public function test_topics_refresh_when_ai_unavailable_returns_200_unavailable(): void
-    {
-        config(['ai.gemini.api_key' => null]);
-        $company = $this->makeCompany($this->userId);
-
-        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
-
-        $response->assertStatus(200);
-        $response->assertJsonPath('data.topics_status', 'unavailable');
-        $response->assertJsonPath('data.job_id', null);
-    }
-
-    public function test_topics_refresh_queues_job_with_inputs(): void
-    {
-        $this->geminiAvailable();
-        $company = $this->makeCompany($this->userId);
-
-        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
-
-        $response->assertStatus(202);
-        $response->assertJsonPath('data.topics_status', 'queued');
-        $this->assertDatabaseHas('ai_jobs', ['job_type' => '最新トピックス再取得', 'status' => '未処理']);
-
-        // ジョブには ai_job_id・company_id・user_id・usage_log_id を渡す（4.10 BG-02 の入力）
-        $usageLogId = DB::table('ai_usage_logs')->where('purpose', '最新トピックス再取得')->value('id');
-        Queue::assertPushed(RefreshCompanyTopicsJob::class, fn (RefreshCompanyTopicsJob $job): bool => $job->companyId === $company->id
-            && $job->aiJobId === $response->json('data.job_id')
-            && $job->userId === $this->userId
-            && $job->usageLogId === $usageLogId);
-    }
-
-    public function test_topics_refresh_returns_same_job_while_in_flight(): void
-    {
-        $this->geminiAvailable();
-        $company = $this->makeCompany($this->userId);
-
-        $first = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
-        $first->assertStatus(202);
-
-        // SQLite の CURRENT_TIMESTAMP は UTC のため、作成時刻をアプリ時刻にそろえる
-        DB::table('ai_jobs')->update(['created_at' => now()]);
-
-        $second = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
-
-        // 決定25：処理中なら同じ job_id を 202 で返し、回数に数えない
-        $second->assertStatus(202);
-        $second->assertJsonPath('data.job_id', $first->json('data.job_id'));
-        $this->assertSame(1, AiJob::count());
-        $this->assertSame(1, DB::table('ai_usage_logs')->where('purpose', '最新トピックス再取得')->count());
-        Queue::assertPushed(RefreshCompanyTopicsJob::class, 1);
-
-        // topics:{company_id} のロックは、応答の後に残さない
-        $lock = Cache::lock('topics:'.$company->id, 10);
-        $this->assertTrue($lock->get());
-        $lock->release();
-    }
-
-    public function test_topics_refresh_at_research_limit_returns_429(): void
-    {
-        $this->geminiAvailable();
-        $company = $this->makeCompany($this->userId);
-
-        for ($i = 0; $i < 20; $i++) {
-            DB::table('ai_usage_logs')->insert([
-                'id' => (string) Str::uuid(),
-                'user_id' => $this->userId,
-                'model_name' => 'test',
-                'used_at' => now('UTC'),
-                'purpose' => '企業研究',
-            ]);
-        }
-
-        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
-
-        // UT-P02-03（R-P02-07）
-        $response->assertStatus(429);
-        $response->assertJsonPath('detail', '本日の企業研究の上限（20回）に達しました。明日以降に再実行できます');
-        Queue::assertNotPushed(RefreshCompanyTopicsJob::class);
-    }
-
     /**
      * @return array{string, string, string}
      */
-    private function lockCases(string $api): array
+    private function lockCases(): array
     {
-        return $api === 'research'
-            ? ['research', 'research', '企業研究']
-            : ['topics', 'topics/refresh', '最新トピックス再取得'];
+        return ['research', 'research', '企業研究'];
     }
 
     /**
      * 10秒待ってもロックが取れず、処理中のジョブも無ければ 409（SV 判断 2026-12-04）。
      */
-    private function assertLockBusyReturns409(string $api): void
+    private function assertLockBusyReturns409(): void
     {
-        [$key, $path, $purpose] = $this->lockCases($api);
+        [$key, $path, $purpose] = $this->lockCases();
         $this->geminiAvailable();
         $company = $this->makeCompany($this->userId);
 
@@ -415,9 +332,9 @@ class CompaniesCoreApiTest extends TestCase
     /**
      * 10秒待ってもロックが取れず、処理中のジョブがあれば 202 でその job_id（回数は数えない）。
      */
-    private function assertLockBusyReturnsInFlightJob(string $api): void
+    private function assertLockBusyReturnsInFlightJob(): void
     {
-        [$key, $path, $purpose] = $this->lockCases($api);
+        [$key, $path, $purpose] = $this->lockCases();
         $this->geminiAvailable();
         $company = $this->makeCompany($this->userId);
 
@@ -439,22 +356,12 @@ class CompaniesCoreApiTest extends TestCase
 
     public function test_research_lock_busy_without_job_returns_409(): void
     {
-        $this->assertLockBusyReturns409('research');
+        $this->assertLockBusyReturns409();
     }
 
     public function test_research_lock_busy_with_job_returns_202_same_job(): void
     {
-        $this->assertLockBusyReturnsInFlightJob('research');
-    }
-
-    public function test_topics_lock_busy_without_job_returns_409(): void
-    {
-        $this->assertLockBusyReturns409('topics');
-    }
-
-    public function test_topics_lock_busy_with_job_returns_202_same_job(): void
-    {
-        $this->assertLockBusyReturnsInFlightJob('topics');
+        $this->assertLockBusyReturnsInFlightJob();
     }
 
     public function test_destroy_deletes_own_company(): void

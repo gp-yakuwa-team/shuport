@@ -3,7 +3,7 @@ import { bulletItems, textBlocks } from '../../lib/bullets.js';
 
 // M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
 // 取得は API-19、ES の中身は API-24、ログイン情報は API-21・22・23、
-// 企業研究は API-09、トピックス再取得は API-10、企業の削除は API-41。
+// 企業研究は API-09、企業の削除は API-41。
 // 選考ステータスの変更欄（v0.4 5.2）はレイアウト図に無く大きく異なるため保留中（表示のみ）。
 // 2026-12-08 の指示（文書の改訂待ち）：「ES編集」ボタンをなくし、閉じるは × と外側を押したときにする。
 // 選考ステータスの履歴は左の欄に出して閉じられるようにし、体験用アカウントもログイン情報タブを見られるようにする。
@@ -286,18 +286,9 @@ function renderResearch() {
     renderBulletList(el('m1-research-weaknesses'), r.weaknesses);
     el('m1-research-flow').textContent = r.selection_flow ?? '';
     renderQuestions(el('m1-research-questions'), r.interview_questions);
-    renderTopics(el('m1-research-topics'), r.latest_topics);
-    el('m1-topics-date').textContent = detail.topics?.fetched_at ? `取得日：${formatDate(detail.topics.fetched_at)}` : '';
 
     renderSources(el('m1-source-links'), r.source_links);
     renderQueries(el('m1-research-queries'), el('m1-research-query-chips'), r.search_queries);
-    const t = detail.topics;
-    const hasTopicsSources = !!t && ((t.source_links ?? []).length > 0 || (t.search_queries ?? []).length > 0);
-    el('m1-topics-sources').hidden = !hasTopicsSources;
-    if (hasTopicsSources) {
-        renderSources(el('m1-topics-links'), t.source_links);
-        renderQueries(el('m1-topics-queries'), el('m1-topics-query-chips'), t.search_queries);
-    }
 }
 
 // 箇条書き（ul）に、文章を行ごとの項目として出す。「・」でつながった中身も1件ずつに分ける
@@ -348,34 +339,6 @@ function renderQuestions(wrap, text) {
                 });
             card.append(label, ul);
         }
-        wrap.append(card);
-    });
-}
-
-// 最新トピックス（保存の形は「タイトル（日付）／概要／出典：名前 URL」の組）を組ごとに分けて出す。
-// 形が合わない塊は、そのままの文章で出す
-function renderTopics(wrap, text) {
-    wrap.replaceChildren();
-    textBlocks(text).forEach((block) => {
-        const lines = block.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-        const card = document.createElement('div');
-        card.className = 'rounded-lg border border-slate-200 bg-white p-3';
-        if (lines.length < 2) {
-            card.className += ' whitespace-pre-wrap text-slate-700';
-            card.textContent = block;
-            wrap.append(card);
-            return;
-        }
-        const head = document.createElement('p');
-        head.className = 'font-bold text-slate-800';
-        head.textContent = lines[0];
-        card.append(head);
-        lines.slice(1).forEach((line) => {
-            const p = document.createElement('p');
-            p.className = line.startsWith('出典：') ? 'mt-1.5 text-xs text-slate-500' : 'mt-1 text-sm text-slate-700';
-            p.textContent = line;
-            card.append(p);
-        });
         wrap.append(card);
     });
 }
@@ -724,33 +687,6 @@ function wire() {
     el('m1-btn-research').addEventListener('click', onResearchClick);
     el('m1-btn-research-rerun').addEventListener('click', onResearchClick);
     el('m1-btn-job-research').addEventListener('click', onResearchClick);
-
-    el('m1-btn-topics').addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        const msg = el('m1-topics-message');
-        msg.hidden = true;
-        const before = detail.topics?.fetched_at ?? null;
-        try {
-            const res = await api(`/api/v1/companies/${companyId}/topics/refresh`, { method: 'POST' });
-            if (res?.topics_status === 'unavailable') {
-                msg.textContent = '取得できませんでした（メインAIの復旧後に再取得できます）';
-                msg.hidden = false;
-            } else if (res?.job_id) {
-                // 取得が終わるまで API-19 を読み直す（取得日が変わったら完了）
-                for (let i = 0; i < 40; i++) {
-                    await new Promise((r) => setTimeout(r, 3000));
-                    await loadDetail(false);
-                    if ((detail.topics?.fetched_at ?? null) !== before) break;
-                }
-            }
-        } catch (err) {
-            msg.textContent = err.message;
-            msg.hidden = false;
-        } finally {
-            btn.disabled = false;
-        }
-    });
 
     el('m1-login-url').addEventListener('change', updateLoginOpenLink);
     el('m1-login-password').addEventListener('input', () => {
