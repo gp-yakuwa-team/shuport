@@ -53,9 +53,18 @@
         <p id="form-message" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
 
         <div id="es-form">
+            {{-- 生成中はプログレスバーと回る印を出す（企業詳細モーダルと同じ形。2026-12-11 の指示）。
+                 「待たずに進める」を押すと待ち表示と設問のぼかしが外れ、生成は裏で続く --}}
             <div id="generate-progress" class="mt-4 rounded-xl border border-brand-light bg-brand-bg px-4 py-3" hidden>
-                <p id="progress-text" class="text-sm font-bold text-navy">AI生成を受け付けました</p>
-                <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">研究を待たずに進める</button>
+                <div class="flex items-center gap-3">
+                    <span class="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-brand" aria-hidden="true"></span>
+                    <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                        <div id="generate-progress-bar" class="h-full rounded-full bg-brand transition-[width] duration-500" style="width: 0%"></div>
+                    </div>
+                    <span id="generate-progress-pct" class="w-10 shrink-0 text-right text-sm font-bold text-navy">0%</span>
+                </div>
+                <p id="progress-text" class="mt-2 text-sm font-bold text-navy">AI生成を受け付けました</p>
+                <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">待たずに進める</button>
             </div>
 
             <hr class="mt-6 border-slate-200">

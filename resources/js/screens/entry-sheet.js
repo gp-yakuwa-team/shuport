@@ -118,6 +118,8 @@ export default async function init() {
     const message = document.getElementById('form-message');
     const list = document.getElementById('question-list');
     const progress = document.getElementById('generate-progress');
+    const progressBar = document.getElementById('generate-progress-bar');
+    const progressPct = document.getElementById('generate-progress-pct');
     const progressText = document.getElementById('progress-text');
     const btnGenerate = document.getElementById('btn-generate');
     const btnSave = document.getElementById('btn-save');
@@ -131,6 +133,8 @@ export default async function init() {
         questions: [],
         dirty: false,
         generating: false,
+        // 「待たずに進める」を押したかどうか。生成は裏で続き、完了時の扱いが変わる
+        proceeded: false,
     };
 
     function showMessage(html) {
@@ -148,7 +152,7 @@ export default async function init() {
             (q) => countPoints(q.answer) > (Number(q.max_chars) || 0),
         );
         if (btnSave) btnSave.disabled = isNew || over;
-        if (btnAdd) btnAdd.disabled = state.questions.length >= MAX_QUESTIONS;
+        if (btnAdd) btnAdd.disabled = state.generating || state.questions.length >= MAX_QUESTIONS;
     }
 
     // ---- 対象企業 ----
@@ -617,18 +621,67 @@ export default async function init() {
         }
     }
 
+    // 生成中は設問のところをうっすらぼかして触れないようにする（2026-12-11 の指示）
+    const BLUR_CLS = ['pointer-events-none', 'select-none', 'opacity-60', 'blur-xs'];
+    function blurQuestions(on) {
+        BLUR_CLS.forEach((cls) => list.classList.toggle(cls, on));
+        list.inert = on;
+    }
+    function blurAddButton(on) {
+        if (!btnAdd) return;
+        BLUR_CLS.forEach((cls) => btnAdd.classList.toggle(cls, on));
+    }
+
+    // プログレスバーの段階表示。API-11 は状態だけを返すため、経過時間で段階を進める。
+    // 100% にはせず、完了が返ってから setGenerating(false) で表示を閉じる
+    let progressTimer = null;
+    function paintProgress(pct, text) {
+        progressBar.style.width = `${pct}%`;
+        progressPct.textContent = `${pct}%`;
+        if (text) progressText.textContent = text;
+    }
+    function startProgressStages() {
+        paintProgress(15, 'AI生成を受け付けました');
+        const startedAt = Date.now();
+        progressTimer = setInterval(() => {
+            const sec = (Date.now() - startedAt) / 1000;
+            if (sec >= 15) paintProgress(80, '初案の仕上げをしています');
+            else if (sec >= 4) paintProgress(45, 'ESの初案を作成しています');
+        }, 1000);
+    }
+    function stopProgressStages() {
+        if (progressTimer) {
+            clearInterval(progressTimer);
+            progressTimer = null;
+        }
+    }
+
     function setGenerating(on, text) {
         state.generating = on;
+        if (on) state.proceeded = false;
         btnGenerate.disabled = on;
         // 新しい ES は生成の受付で保存されるため、生成中は企業を選び直せないようにする
         if (isNew) companyInput.disabled = on;
         progress.hidden = !on;
+        if (on) {
+            startProgressStages();
+            blurQuestions(true);
+            blurAddButton(true);
+            if (btnAdd) btnAdd.disabled = true;
+        } else {
+            stopProgressStages();
+            blurQuestions(false);
+            blurAddButton(false);
+            refreshSaveAvailability();
+        }
         if (text) progressText.textContent = text;
     }
 
     document.getElementById('btn-progress-dismiss')?.addEventListener('click', () => {
-        // 生成待ち表示を閉じる。生成とポーリングは裏で続く（v0.4 4.5）
+        // 待ち表示を閉じ、設問のぼかしを外す。生成とポーリングは裏で続く（v0.4 4.5・2026-12-11 の指示）
+        state.proceeded = true;
         progress.hidden = true;
+        blurQuestions(false);
     });
 
     btnAdd?.addEventListener('click', () => {
@@ -669,8 +722,7 @@ export default async function init() {
                     },
                 });
                 state.dirty = false;
-                if (data?.generation_job_id) {
-                    progressText.textContent = 'ESの初案を作成しています';
+                if (data?.generation_job_id && !state.proceeded) {
                     const status = await pollJob(data.generation_job_id);
                     if (status !== 'succeeded') {
                         setGenerating(false);
@@ -678,6 +730,8 @@ export default async function init() {
                         return;
                     }
                 }
+                // 「待たずに進める」を押したときは、生成の完了を待たずに編集画面へ移る。
+                // 生成はサーバー側で続き、初案は次に開いたときに表示される
                 location.href = `/entry-sheets/${data.entry_sheet_id}`;
                 return;
             }
@@ -688,11 +742,17 @@ export default async function init() {
                 method: 'POST',
             });
             if (data?.generation_job_id) {
-                progressText.textContent = 'ESの初案を作成しています';
                 const status = await pollJob(data.generation_job_id);
                 setGenerating(false);
                 if (status !== 'succeeded') {
                     showMessage('生成に失敗しました。再実行してください');
+                    return;
+                }
+                if (state.proceeded && state.dirty) {
+                    // 裏で進めている間に編集が入ったときは、編集を消さないよう読み直さない
+                    showMessage(
+                        'AI生成が完了しました。編集中の内容があるため、画面は切り替えていません。再読み込みすると初案が表示されます',
+                    );
                     return;
                 }
             } else {
