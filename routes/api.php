@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\DemoController;
 use App\Http\Controllers\Api\V1\EntrySheetController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\InterviewCardController;
 use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\LineLinkController;
 use App\Http\Controllers\Api\V1\LineWebhookController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\ResumeController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TodayPriorityController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -66,6 +68,13 @@ Route::prefix('v1')->group(function () {
         Route::put('/companies/{company_id}/job-info', [CompanyController::class, 'updateJobInfo']); // API-43
         Route::delete('/companies/{company_id}', [CompanyController::class, 'destroy'])
             ->middleware('not.demo');                                               // API-41
+
+        // 面接準備カード・今日やること（設計追記案 4.13 v0.1 の新機能）。
+        // API-42・43 は既存の別の用途（タスク削除・募集要項更新）で使うため、
+        // 仮に 44・45 とした。本採番は詳細設計書の改訂で確定する
+        Route::get('/companies/{company_id}/interview-card', [InterviewCardController::class, 'show']); // API-44（仮）
+        Route::get('/today-priorities', [TodayPriorityController::class, 'index']);                     // API-45（仮）
+        Route::post('/today-priorities/recreate', [TodayPriorityController::class, 'recreate']);        // API-45（仮）
 
         // ES・履歴書
         Route::post('/entry-sheets', [EntrySheetController::class, 'store']);       // API-08
