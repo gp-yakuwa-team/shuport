@@ -161,10 +161,10 @@ class ResetDemoDataTest extends TestCase
 
         $this->artisan('shuport:reset-demo-data')->assertExitCode(0);
 
-        // 体験用: 初期データ（企業2・予定3・タスク2・マイページ）へ戻る
-        $this->assertSame(2, Company::where('user_id', $demo->id)->count());
-        $this->assertSame(3, Event::where('user_id', $demo->id)->count());
-        $this->assertSame(2, Task::where('user_id', $demo->id)->count());
+        // 体験用: 初期データ（企業15・予定8・タスク4・マイページ）へ戻る
+        $this->assertSame(15, Company::where('user_id', $demo->id)->count());
+        $this->assertSame(8, Event::where('user_id', $demo->id)->count());
+        $this->assertSame(4, Task::where('user_id', $demo->id)->count());
         $this->assertSame(
             'サンプル大学',
             UserProfile::find($demo->id)->academic_background[0]['school_name'],
@@ -205,7 +205,7 @@ class ResetDemoDataTest extends TestCase
         $this->artisan('shuport:reset-demo-data')->assertExitCode(0);
         $this->artisan('shuport:reset-demo-data')->assertExitCode(0);
 
-        $this->assertSame(2, Company::where('user_id', $demo->id)->count());
-        $this->assertSame(2, Task::where('user_id', $demo->id)->count());
+        $this->assertSame(15, Company::where('user_id', $demo->id)->count());
+        $this->assertSame(4, Task::where('user_id', $demo->id)->count());
     }
 }
