@@ -27,24 +27,113 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
     errorBox.hidden = true;
 
     const typeSelect = document.getElementById('event-type');
+    const companyInput = document.getElementById('event-company');
+    const companyList = document.getElementById('event-company-list');
     if (typeSelect.options.length === 0) {
         EVENT_TYPES.forEach((t) => typeSelect.add(new Option(t, t)));
     }
 
-    // 企業の候補を API-18 で埋める（コンボボックスの候補）
     let companies = [];
+    let companyOptionsLoaded = false;
+    let companyOptionsFailed = false;
+    let filteredCompanies = [];
+    let activeCompanyIndex = -1;
+
+    const setActiveCompany = (index) => {
+        activeCompanyIndex = index;
+        [...companyList.children].forEach((option, i) => {
+            option.classList.toggle('bg-brand-bg', i === index);
+            option.setAttribute('aria-selected', String(i === index));
+        });
+        const activeOption = companyList.children[index];
+        if (activeOption) {
+            companyInput.setAttribute('aria-activedescendant', activeOption.id);
+            activeOption.scrollIntoView({ block: 'nearest' });
+        } else {
+            companyInput.removeAttribute('aria-activedescendant');
+        }
+    };
+
+    const closeCompanyList = () => {
+        companyList.hidden = true;
+        companyInput.setAttribute('aria-expanded', 'false');
+        setActiveCompany(-1);
+    };
+
+    const renderCompanyList = () => {
+        companyList.replaceChildren();
+        filteredCompanies = [];
+        if (!companyOptionsLoaded || companyOptionsFailed) {
+            const message = companyOptionsFailed ? '企業候補を読み込めませんでした' : '企業候補を読み込み中…';
+            const item = document.createElement('li');
+            item.textContent = message;
+            item.className = 'px-4 py-2.5 text-sm text-slate-500';
+            companyList.append(item);
+            companyList.hidden = false;
+            companyInput.setAttribute('aria-expanded', 'true');
+            return;
+        }
+
+        const query = companyInput.value.trim().toLowerCase();
+        filteredCompanies = companies.filter((company) =>
+            (company.company_name ?? '').toLowerCase().includes(query),
+        );
+        filteredCompanies.forEach((company, index) => {
+            const option = document.createElement('li');
+            option.id = `event-company-option-${index}`;
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', 'false');
+            option.className = 'cursor-pointer px-4 py-2.5 text-sm text-slate-800 hover:bg-slate-50';
+            option.textContent = company.company_name;
+            option.addEventListener('pointerdown', (event) => {
+                event.preventDefault();
+                companyInput.value = company.company_name;
+                closeCompanyList();
+            });
+            companyList.append(option);
+        });
+        companyList.hidden = filteredCompanies.length === 0;
+        companyInput.setAttribute('aria-expanded', String(!companyList.hidden));
+        setActiveCompany(-1);
+    };
+
+    companyInput.onfocus = renderCompanyList;
+    companyInput.onclick = () => {
+        if (companyList.hidden) renderCompanyList();
+    };
+    companyInput.oninput = renderCompanyList;
+    companyInput.onkeydown = (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (companyList.hidden) renderCompanyList();
+            if (filteredCompanies.length === 0) return;
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            const nextIndex = activeCompanyIndex === -1
+                ? (event.key === 'ArrowDown' ? 0 : filteredCompanies.length - 1)
+                : (activeCompanyIndex + step + filteredCompanies.length) % filteredCompanies.length;
+            setActiveCompany(nextIndex);
+        } else if (event.key === 'Enter' && !companyList.hidden && filteredCompanies[activeCompanyIndex]) {
+            event.preventDefault();
+            companyInput.value = filteredCompanies[activeCompanyIndex].company_name;
+            closeCompanyList();
+        } else if (event.key === 'Escape') {
+            closeCompanyList();
+        }
+    };
+    companyInput.onblur = closeCompanyList;
+
+    // 企業候補は API-18 から読み込み、入力中の候補表示に使う
     loadCompanies()
         .then((data) => {
             companies = Array.isArray(data) ? data : [];
-            const list = document.getElementById('event-company-list');
-            list.replaceChildren();
-            companies.forEach((c) => {
-                const opt = document.createElement('option');
-                opt.value = c.company_name;
-                list.append(opt);
-            });
+            companyOptionsLoaded = true;
+            if (document.activeElement === companyInput) renderCompanyList();
         })
-        .catch(() => {});
+        .catch(() => {
+            companyOptionsFailed = true;
+            companyOptionsLoaded = true;
+            if (document.activeElement === companyInput) renderCompanyList();
+        });
 
     // 欄へ値を入れる。編集のときは event、新規のときは date を開始日の初期値にする
     const field = (name) => form.elements.namedItem(name);
