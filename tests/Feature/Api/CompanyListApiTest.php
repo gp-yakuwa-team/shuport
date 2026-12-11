@@ -48,13 +48,9 @@ class CompanyListApiTest extends TestCase
             $table->text('research_weaknesses')->nullable();
             $table->text('research_selection_flow')->nullable();
             $table->text('research_interview_questions')->nullable();
-            $table->text('research_latest_topics')->nullable();
             $table->timestamp('research_generated_at')->nullable();
-            $table->timestamp('topics_fetched_at')->nullable();
             $table->text('search_suggestions_html')->nullable();
             $table->json('source_links')->nullable();
-            $table->text('topics_search_suggestions_html')->nullable();
-            $table->json('topics_source_links')->nullable();
             $table->timestamps();
             $table->unique(['user_id', 'normalized_company_name']);
         });
@@ -352,12 +348,12 @@ class CompanyListApiTest extends TestCase
         $none = $this->makeCompany($this->userId, 'ジョブ無し');
         $latest = $this->makeCompany($this->userId, '最新が完了');
         $stale = $this->makeCompany($this->userId, '生成中で5分超');
-        $topicsOnly = $this->makeCompany($this->userId, 'トピックスだけ');
+        $otherOnly = $this->makeCompany($this->userId, '別のジョブだけ');
 
         $this->makeJob($latest->id, '失敗', now()->subHour());
         $this->makeJob($latest->id, '完了', now()->subMinute());
         $this->makeJob($stale->id, '生成中', now()->subMinutes(6));
-        $this->makeJob($topicsOnly->id, '完了', now(), '最新トピックス再取得');
+        $this->makeJob($otherOnly->id, '完了', now(), 'ES生成');
 
         $response = $this->getJson('/api/v1/companies', $this->headers($this->userId));
 
@@ -366,7 +362,7 @@ class CompanyListApiTest extends TestCase
         $this->assertNull($statuses[$none->id]);
         $this->assertSame('succeeded', $statuses[$latest->id]);
         $this->assertSame('failed', $statuses[$stale->id]);
-        $this->assertNull($statuses[$topicsOnly->id]);
+        $this->assertNull($statuses[$otherOnly->id]);
         $this->assertArrayHasKey('research_status', $response->json('data.0'));
     }
 

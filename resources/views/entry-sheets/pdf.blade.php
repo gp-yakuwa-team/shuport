@@ -30,9 +30,6 @@
     .company-name {
         word-break: break-all;
     }
-    .es-title {
-        word-break: break-all;
-    }
     .question-text {
         word-break: break-all;
     }
@@ -56,9 +53,6 @@
     }
     .company-name {
         font-size: 10.5pt;
-    }
-    .es-title {
-        font-size: 10.5pt;
         margin-bottom: 4mm;
     }
     /* 個人情報の欄。値は出さず、空欄の記入欄だけを置く */
@@ -77,10 +71,24 @@
         width: 28mm;
         background-color: #e5e5e5;
         font-weight: normal;
-        text-align: left;
+        text-align: center;
     }
     .profile .tall {
         height: 16mm;
+    }
+    /* 学歴・資格はマイページの内容を1件1行で出す（帳票 5.1）。行が多いときは欄が伸びる。
+       行の間に細い線を引くため、余白は欄ではなく行に付ける */
+    .profile .profile-lines {
+        padding: 0;
+        vertical-align: top;
+    }
+    .profile-line {
+        padding: 1mm 2mm;
+        border-bottom: 0.2mm solid #999;
+        word-break: break-all;
+    }
+    .profile-line.last {
+        border-bottom: none;
     }
     .question {
         margin-bottom: 6mm;
@@ -131,7 +139,6 @@
     </tr>
 </table>
 <div class="company-name">{{ $entrySheet->company->company_name }}</div>
-<div class="es-title">{{ $entrySheet->title }}</div>
 
 <table class="profile">
     <tr>
@@ -160,11 +167,11 @@
     </tr>
     <tr>
         <th class="tall">学歴</th>
-        <td colspan="3" class="tall"></td>
+        <td colspan="3" class="tall profile-lines">@foreach ($educationLines as $line)<div class="profile-line{{ $loop->last ? ' last' : '' }}">{{ $line }}</div>@endforeach</td>
     </tr>
     <tr>
         <th class="tall">資格</th>
-        <td colspan="3" class="tall"></td>
+        <td colspan="3" class="tall profile-lines">@foreach ($qualificationLines as $line)<div class="profile-line{{ $loop->last ? ' last' : '' }}">{{ $line }}</div>@endforeach</td>
     </tr>
 </table>
 

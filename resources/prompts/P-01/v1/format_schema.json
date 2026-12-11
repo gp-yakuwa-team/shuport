@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object", "additionalProperties": false,
-  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","latest_topics","sources","job_info"],
+  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","sources","job_info"],
   "properties": {
     "company_name": {"type": "string", "maxLength": 120},
-    "job_info": {"$ref": "#/$defs/factText"},
+    "job_info": {"description": "募集要項。材料の中でいちばん新しい年度の募集要項の内容を入れる。その年度のものが無く古い年度のものしか材料が無い場合は、冒頭に「※この募集要項は○○年度のものです」の形で年度を明記してから内容を書く。年度が材料から確かめられない場合は、年度を推測で書かない。", "$ref": "#/$defs/factText"},
     "business_overview": {"$ref": "#/$defs/factText"},
     "strengths": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
     "weaknesses": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},
@@ -18,21 +18,6 @@
           "question": {"type": "string", "maxLength": 300},
           "answer_points": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 200}},
           "label": {"const": "AI分析情報"}
-        }
-      }
-    },
-    "latest_topics": {
-      "type": "array", "maxItems": 5,
-      "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["title","summary","published_at","url","source_name","label"],
-        "properties": {
-          "title": {"type": "string", "maxLength": 200},
-          "summary": {"type": "string", "maxLength": 700},
-          "published_at": {"type": ["string","null"], "format": "date"},
-          "url": {"type": "string", "format": "uri", "pattern": "^https://"},
-          "source_name": {"type": "string", "maxLength": 120},
-          "label": {"const": "AI推定情報・公式情報要確認"}
         }
       }
     },

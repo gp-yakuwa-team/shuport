@@ -17,6 +17,8 @@ export default async function init() {
     let requestNumber = 0;
     // 一覧の表示の状態（loading／error／ready）。並べ替えで描き直してよいのは ready のときだけ
     let listState = 'loading';
+    // 一覧を取っている途中か。取り直しの間も今の行は残るため、listState とは別に持つ
+    let loading = false;
     const collator = new Intl.Collator('ja');
     const initialParams = new URLSearchParams(location.search);
     const initialSearch = initialParams.get('search') ?? '';
@@ -131,10 +133,9 @@ export default async function init() {
     }
 
     function render() {
-        listState = 'ready';
-        tbody.replaceChildren();
+        // 行は組み立ててから差し替える。途中で例外が出ても、今の行は消えない
+        const fragment = document.createDocumentFragment();
         const shown = sortCompanies(panel.apply(companies));
-        panel.showCounts(companies);
         shown.forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
@@ -156,8 +157,12 @@ export default async function init() {
             `;
             // escapeHtml は引用符を変えないため、企業名は属性の文字列に埋め込まず、後から入れる
             tr.querySelector('[data-delete]').setAttribute('aria-label', `「${company.company_name}」を削除`);
-            tbody.append(tr);
+            fragment.append(tr);
         });
+
+        tbody.replaceChildren(fragment);
+        listState = 'ready';
+        panel.showCounts(companies);
 
         empty.hidden = shown.length > 0;
         if (shown.length === 0) {
@@ -202,22 +207,44 @@ export default async function init() {
 
     async function load() {
         const currentRequest = ++requestNumber;
-        renderLoading();
+        loading = true;
+        // 取り直しの間も今の行は消さない（読み込み中表示は、まだ行が無い初回だけ）。
+        // 行を先に消すと、取得に時間がかかったり失敗したりしたときに一覧全体が消えて見えるため
+        if (companies.length === 0) renderLoading();
         const params = new URLSearchParams();
         const searchValue = search.value.trim();
         if (searchValue) params.set('search', searchValue);
 
         let data;
         try {
-            data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+            data = await api(`/api/v1/companies${params.toString() ? `?${params}` : ''}`);
         } catch {
-            if (currentRequest === requestNumber) renderLoadError();
+            if (currentRequest !== requestNumber) return;
+            loading = false;
+            // 失敗しても今の行は残す。行が無いときだけ、表の中に失敗を示す
+            if (companies.length > 0) {
+                showError(new Error('企業一覧の読み込みに失敗しました。時間をおいて、もう一度お試しください'));
+            } else {
+                renderLoadError();
+            }
             return;
         }
         if (currentRequest !== requestNumber) return;
+        loading = false;
 
+        const previous = companies;
         companies = data ?? [];
-        render();
+        try {
+            render();
+        } catch {
+            // 描画で例外が出ても、今の行は残す（行が無いときだけ失敗の表示にする）
+            companies = previous;
+            if (previous.length > 0) {
+                showError(new Error('企業一覧の表示に失敗しました。時間をおいて、もう一度お試しください'));
+            } else {
+                renderLoadError();
+            }
+        }
     }
 
     function showError(error) {
@@ -298,15 +325,15 @@ export default async function init() {
             return;
         }
         showToast(company.company_name);
+        const index = [...tbody.querySelectorAll('[data-delete]')].findIndex((item) => item.dataset.delete === company.id);
+        companies = companies.filter((item) => item.id !== company.id);
+        if (listState === 'ready') render();
         // 削除を待つ間に検索していたら、消した企業が応答に残ることがあるため、取り直す
-        if (listState !== 'ready') {
+        if (loading || listState !== 'ready') {
             load();
             return;
         }
         // キーボードの操作の位置を保つ。消した行の次の行（無ければ前の行、1件も無ければ検索欄）に移す
-        const index = [...tbody.querySelectorAll('[data-delete]')].findIndex((item) => item.dataset.delete === company.id);
-        companies = companies.filter((item) => item.id !== company.id);
-        render();
         const rest = [...tbody.querySelectorAll('[data-delete]')];
         (rest[Math.min(Math.max(index, 0), rest.length - 1)] ?? search).focus();
     });

@@ -1,6 +1,6 @@
 {{-- M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
      見た目の組み方は画面レイアウト v18 の図に寄せ、中身と動きは文書どおり。
-     取得は API-19、ログイン情報は API-21・22・23、企業研究は API-09、トピックス再取得は API-10、
+     取得は API-19、ログイン情報は API-21・22・23、企業研究は API-09、
      企業の削除は API-41（決定13・決定14）。処理は resources/js/screens/modals/company-detail.js
      ※ 選考ステータスの変更欄（v0.4 5.2）はレイアウト図に無く大きく異なるため保留中。
         ステータスは表示のみとし、変更は No.5 企業一覧で行う（食い違い一覧に記録）。
@@ -100,22 +100,6 @@
 
                         <h3 class="mt-6 border-l-4 border-brand pl-2 font-bold text-navy">想定面接質問と回答ポイント <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span></h3>
                         <div id="m1-research-questions" class="mt-2 space-y-3"></div>
-
-                        <div class="mt-6 flex items-center justify-between">
-                            <h3 class="border-l-4 border-brand pl-2 font-bold text-navy">最新トピックス・ニュース <span id="m1-topics-date" class="ml-2 text-sm font-normal text-slate-500"></span></h3>
-                            <button id="m1-btn-topics" type="button" class="rounded-lg border border-navy px-4 py-1 text-navy">再取得</button>
-                        </div>
-                        <div id="m1-research-topics" class="mt-2 space-y-3"></div>
-                        <p id="m1-topics-message" hidden class="mt-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900"></p>
-
-                        <div id="m1-topics-sources" hidden class="mt-4 rounded-lg border border-slate-200 p-4">
-                            <h4 class="font-bold">トピックスの出典</h4>
-                            <ol id="m1-topics-links" class="mt-2 space-y-2"></ol>
-                            <div id="m1-topics-queries" hidden class="mt-3">
-                                <h5 class="text-sm font-bold text-slate-600">実行された検索クエリ</h5>
-                                <ul id="m1-topics-query-chips" class="mt-1.5 flex flex-wrap gap-1.5"></ul>
-                            </div>
-                        </div>
 
                         <div class="mt-4 rounded-lg border border-slate-200 p-4">
                             <h4 class="font-bold">出典</h4>

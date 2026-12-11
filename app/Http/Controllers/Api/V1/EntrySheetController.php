@@ -13,8 +13,10 @@ use App\Models\Company;
 use App\Models\EntrySheet;
 use App\Models\EsAnswer;
 use App\Models\User;
+use App\Models\UserProfile;
 use App\Support\Ai\GeminiApiService;
 use App\Support\AiUsageGate;
+use App\Support\EsPdfProfileLines;
 use App\Support\ProblemDetails;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Canvas;
@@ -250,9 +252,18 @@ class EntrySheetController extends Controller
             return ProblemDetails::response(404, 'ESが見つかりません', $request);
         }
 
+        // 個人情報欄の学歴・資格はマイページから出す。未登録・未入力でも出力は止めず、空欄にする
+        // （画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.1。2026-12-10 決定）
+        $profile = UserProfile::query()->find($request->user()->id);
+        $profileLines = new EsPdfProfileLines;
+
         // フォントは使った文字だけを埋め込む（画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.1）。
         // barryvdh/laravel-dompdf の既定ではサブセットが無効のため、ここで有効にする
-        $pdf = Pdf::loadView('entry-sheets.pdf', ['entrySheet' => $entrySheet])
+        $pdf = Pdf::loadView('entry-sheets.pdf', [
+            'entrySheet' => $entrySheet,
+            'educationLines' => $profileLines->education($profile),
+            'qualificationLines' => $profileLines->qualifications($profile),
+        ])
             ->setPaper('a4', 'portrait')
             ->setOption('enable_font_subsetting', true);
 
