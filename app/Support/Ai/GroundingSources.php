@@ -71,6 +71,21 @@ final class GroundingSources
     }
 
     /**
+     * 整形結果（2段目）の出典だけの一覧。照合に1件も通らなければ空を返す
+     * （フォールバックは呼び出し側が決める。企業研究の保存では、この後段に
+     * GroundingSourceResolver で検索結果のリンクから作る出典が入る）。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @param  list<array<string, mixed>>  $stageSources  整形結果の sources
+     * @param  string|null  $prose  1段目の答えの本文。渡されたときだけ、出典の照合をする
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    public static function fromStage(array $groundingMetadata, array $stageSources = [], ?string $prose = null): array
+    {
+        return self::stageSources($groundingMetadata, $stageSources, $prose);
+    }
+
+    /**
      * 整形結果（2段目）の sources から作る出典の一覧。題・URL・note は整形結果の値をそのまま使う。
      *
      * @param  array<string, mixed>  $groundingMetadata
