@@ -124,6 +124,22 @@ class EventsApiTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_index_includes_multi_day_event_that_overlaps_the_period(): void
+    {
+        Event::create([
+            'user_id' => $this->userId,
+            'title' => '跨日予定',
+            'event_type' => '説明会',
+            'start_at' => '2026-12-01 09:00:00',
+            'end_at' => '2026-12-04 10:00:00',
+        ]);
+
+        $this->getJson('/api/v1/events?start=2026-12-02&end=2026-12-02', $this->headers($this->userId))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', '跨日予定');
+    }
+
     public function test_store_creates_event_with_company_name(): void
     {
         $company = $this->makeCompany($this->userId, '株式会社テスト');

@@ -15,8 +15,8 @@ class EventController extends Controller
 {
     /**
      * API-28 予定一覧取得: 期間を指定して予定の一覧を返す（カレンダー No.8）。
-     * start・end は必須（日本時間の暦日）。start_at が start の 00:00 から
-     * end の 23:59 までの予定を、start_at 昇順で返す（詳細設計書 v6 付録A）。
+     * start・end は必須（日本時間の暦日）。指定期間と重なる予定を、
+     * start_at 昇順で返す（詳細設計書 v9 付録A）。
      */
     public function index(Request $request): JsonResponse
     {
@@ -30,7 +30,20 @@ class EventController extends Controller
 
         $events = Event::query()
             ->where('user_id', $request->user()->id)
-            ->whereBetween('start_at', [$from, $to])
+            ->where(function ($query) use ($from, $to) {
+                $query
+                    ->where(function ($overlap) use ($from, $to) {
+                        $overlap
+                            ->whereNotNull('end_at')
+                            ->where('start_at', '<=', $to)
+                            ->where('end_at', '>=', $from);
+                    })
+                    ->orWhere(function ($single) use ($from, $to) {
+                        $single
+                            ->whereNull('end_at')
+                            ->whereBetween('start_at', [$from, $to]);
+                    });
+            })
             ->with('company:id,company_name')
             ->orderBy('start_at')
             ->orderBy('created_at')
