@@ -43,17 +43,20 @@ class TaskListPageTest extends TestCase
         // 並び順の初期値は「期限が近い順」（API-32 の並び順と同じ）。絞り込みは何も選ばれていない
         $response->assertSeeInOrder([
             'id="task-filter-button"', 'aria-expanded="false"', '絞り込み・並び替え',
-            'id="task-filter-close"', '並び替え</p>',
+            'id="task-filter-close"', '>並び替え</span>', 'data-filter-summary="sort"', '>期限が近い順</span>',
             'data-sort="near" aria-pressed="true"', '期限が近い順</button>',
             'data-sort="far" aria-pressed="false"', '期限が遠い順</button>',
             'data-sort="company" aria-pressed="false"', '企業ごと</button>',
-            '期限</p>',
+            '>期限</span>', 'data-filter-summary="due"', '>すべて</span>',
             'data-due="overdue" aria-pressed="false"', '期限切れ</button>',
             'data-due="soon" aria-pressed="false"', '3日以内</button>',
             'data-due="later" aria-pressed="false"', 'それ以降</button>',
-            '企業</label>', 'placeholder="企業名の一部を入力"',
+            '>企業</span>', 'data-filter-summary="company"', '>すべて</span>', 'placeholder="企業名の一部を入力"',
             'リセット</button>',
         ], false);
+        // 項目は3つともたたんでおく
+        $this->assertSame(3, substr_count($response->getContent(), '<details '));
+        $this->assertDoesNotMatchRegularExpression('/<details [^>]*\bopen\b/', $response->getContent());
     }
 
     public function test_empty_state_and_toast_are_hidden_at_first(): void
