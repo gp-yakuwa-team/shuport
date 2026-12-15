@@ -805,21 +805,6 @@ function wire() {
             setSaving(btn, false);
         }
     });
-
-    el('m1-btn-delete').addEventListener('click', async () => {
-        // 企業削除は API-41（決定14）。確認の文言は基本設計書 v16 4.5 の通り出す。
-        if (!confirm('この企業を削除すると、ES・予定・タスクも削除されます。元に戻せません。削除しますか')) {
-            return;
-        }
-        try {
-            await api(`/api/v1/companies/${companyId}`, { method: 'DELETE' });
-            stopPolling();
-            modal.hidden = true;
-            location.reload();
-        } catch (err) {
-            showError(err.message);
-        }
-    });
 }
 
 export async function openCompanyDetail(id) {
@@ -862,7 +847,6 @@ export async function openCompanyDetail(id) {
     el('m1-login-id').readOnly = isDemo;
     el('m1-login-password').readOnly = isDemo;
     el('m1-btn-save-login').hidden = isDemo;
-    el('m1-delete-area').hidden = isDemo;
     try {
         await loadDetail();
     } catch {

@@ -23,7 +23,9 @@ const TAB_BASE = '-mb-px cursor-pointer whitespace-nowrap border-b-2 px-1 pb-3 p
 const TAB_ON = `${TAB_BASE} border-brand font-bold text-navy`;
 const TAB_OFF = `${TAB_BASE} border-transparent text-slate-600 hover:text-navy`;
 
-const TOAST_MS = 6000;
+// 通知（「元に戻す」付き）を出しておく時間。「元に戻す」を押す時間を残すため、ほかのトースト（3秒）より少し長くする
+// （2026年12月15日 決定で6秒から短くした。秒数は仮）
+const TOAST_MS = 4000;
 
 function el(tag, className = '', text = null) {
     const node = document.createElement(tag);

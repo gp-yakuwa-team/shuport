@@ -89,6 +89,25 @@ class CompanyListPageTest extends TestCase
         $this->assertMatchesRegularExpression('/<p id="company-toast"[^>]* hidden>/', $response->getContent());
     }
 
+    public function test_delete_dialog_is_closed_and_only_in_the_list(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 削除の確認はアプリのダイアログ（2026年12月15日 決定）。初めは閉じておき、画面の処理が開く
+        preg_match('/<dialog id="company-delete-dialog"[^>]*>/', $response->getContent(), $dialog);
+        $this->assertNotEmpty($dialog);
+        $this->assertDoesNotMatchRegularExpression('/\sopen[\s>=]/', $dialog[0]);
+        $response->assertSeeInOrder([
+            'id="company-delete-name"', '」を削除しますか？',
+            'ES（この企業で作ったESすべて）', '予定（ES締切を含む）', 'タスク', '採用サイトログイン情報', '選考ステータスの履歴',
+            '>キャンセル</button>', '>削除</button>',
+        ], false);
+        // 企業詳細（M1）には削除のボタンを置かない（一覧の行のゴミ箱からだけ削除する）
+        $response->assertDontSee('id="m1-btn-delete"', false);
+        $response->assertDontSee('企業を削除');
+    }
+
     public function test_company_detail_modal_has_four_tabs(): void
     {
         $response = $this->get('/companies');

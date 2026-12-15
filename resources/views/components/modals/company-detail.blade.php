@@ -1,7 +1,7 @@
 {{-- M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
      見た目の組み方は画面レイアウト v18 の図に寄せ、中身と動きは文書どおり。
      取得は API-19、ログイン情報は API-21・22・23、企業研究は API-09、
-     企業の削除は API-41（決定13・決定14）。処理は resources/js/screens/modals/company-detail.js
+     企業の削除はこのモーダルに置かない（企業一覧の行のゴミ箱から行う。2026年12月15日 決定）。処理は resources/js/screens/modals/company-detail.js
      ※ 選考ステータスの変更欄（v0.4 5.2）はレイアウト図に無く大きく異なるため保留中。
         ステータスは表示のみとし、変更は No.5 企業一覧で行う（食い違い一覧に記録）。
      ※ 2026-12-08 の指示で次のように変えた（文書の改訂待ち）：見出しの帯に色を付けてタブの見出しを重ねる、
@@ -226,10 +226,6 @@
                     <p class="mt-2 text-xs text-slate-500">「企業研究で生成」を押すと企業研究が始まり、生成結果で募集要項も埋まります。手で直して保存することもできます。</p>
                 </section>
             </div>
-        </div>
-
-        <div id="m1-delete-area" class="shrink-0 border-t border-slate-200 px-6 py-4 text-right">
-            <button id="m1-btn-delete" type="button" class="rounded-lg border border-red-300 px-4 py-2 text-red-600">企業を削除</button>
         </div>
     </div>
 </div>
