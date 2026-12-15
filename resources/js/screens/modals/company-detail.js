@@ -1,5 +1,6 @@
 import { api } from '../../lib/api.js';
 import { bulletItems, textBlocks } from '../../lib/bullets.js';
+import { openInterviewCard, closeInterviewCard, wireInterviewCard } from './interview-card.js';
 
 // M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
 // 取得は API-19、ES の中身は API-24、ログイン情報は API-21・22・23、
@@ -596,6 +597,7 @@ function wire() {
         if (!confirmDiscardJob()) return;
         stopPolling();
         modal.hidden = true;
+        closeInterviewCard(); // 面接準備カードを開いたまま閉じても、残らないようにする
     };
     modal.querySelector('[data-close]').addEventListener('click', close);
     let pressedOutside = false;
@@ -710,6 +712,13 @@ function wire() {
     el('m1-btn-research-rerun').addEventListener('click', onResearchClick);
     el('m1-btn-job-research').addEventListener('click', onResearchClick);
 
+    // 面接準備カード（設計追記案 4.13 v0.1 2.1）。モーダルの上に全面で重ねて出し、
+    // 閉じたあとは、モーダルの「＋」ボタンから戻れる（このボタンは①タブの中にあり、隠れているため）
+    wireInterviewCard();
+    el('m1-btn-interview-card').addEventListener('click', () => {
+        if (companyId === null) return;
+        openInterviewCard(companyId, { onClose: () => el('m1-btn-interview-card').focus() });
+    });
     el('m1-login-url').addEventListener('change', updateLoginOpenLink);
     el('m1-login-password').addEventListener('input', () => {
         pwDirty = true;

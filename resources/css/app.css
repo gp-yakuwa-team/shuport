@@ -296,3 +296,9 @@
     pointer-events: none;
     transition: opacity 0.15s ease-in-out;
 }
+
+/* 面接準備カード（設計追記案 4.13 v0.1 2.1）を出しているあいだは、背後の画面を動かさない。
+   カードの出し入れだけで決める（モーダルを閉じても、カードが開いていれば止めたまま） */
+body:has(#interview-card:not([hidden])) {
+    overflow: hidden;
+}
