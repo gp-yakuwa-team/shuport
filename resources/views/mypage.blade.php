@@ -29,9 +29,6 @@
         </section>
 
         <p id="form-error" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" tabindex="-1" hidden></p>
-        <p id="save-complete" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" role="status" hidden>
-            プロフィールを保存しました。
-        </p>
 
         <form id="profile-form" class="mt-4">
             <div class="flex flex-wrap gap-3" role="tablist" aria-label="プロフィールの種類">

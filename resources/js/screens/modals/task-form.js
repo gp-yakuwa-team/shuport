@@ -1,5 +1,6 @@
 import { api } from '../../lib/api.js';
 import { dateLabel, daysLeft, remaining } from '../../lib/due-date.js';
+import { setSaving } from '../../lib/feedback.js';
 
 // 企業の候補（API-18）は、同じ画面の中では最初の1回だけ取り、2回目からは使い回す。
 // 取るのに失敗したときは、次に開いたときにもう一度取る
@@ -288,15 +289,15 @@ export function openTaskForm({ task = null, onSaved = null } = {}) {
         if (showErrors(check())) return;
 
         const body = { title: title.value.trim(), due_date: dueDate.value, company_id: company.value() };
-        submit.disabled = true;
+        setSaving(submit, true);
         try {
-            if (task) {
-                await api(`/api/v1/tasks/${task.id}`, { method: 'PUT', body: { ...body, is_done: isDone } });
-            } else {
-                await api('/api/v1/tasks', { method: 'POST', body });
-            }
+            // 保存したタスク（API-33・34 の応答）と、新しく追加したかどうかを呼び出し元へ渡す。
+            // 呼び出し元が、行の強調と通知に使う（2026年12月15日 決定）
+            const saved = task
+                ? await api(`/api/v1/tasks/${task.id}`, { method: 'PUT', body: { ...body, is_done: isDone } })
+                : await api('/api/v1/tasks', { method: 'POST', body });
             modal.hidden = true;
-            if (onSaved) await onSaved();
+            if (onSaved) await onSaved(saved, !task);
             else location.reload();
         } catch (err) {
             if (!showErrors(apiErrors(err))) {
@@ -304,7 +305,7 @@ export function openTaskForm({ task = null, onSaved = null } = {}) {
                 errorBox.hidden = false;
             }
         } finally {
-            submit.disabled = false;
+            setSaving(submit, false);
         }
     };
 }

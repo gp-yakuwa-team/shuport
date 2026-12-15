@@ -1,6 +1,7 @@
 import { api } from '../lib/api.js';
 import { dateLabel, daysLeft, dueGroup, remaining, todayJst } from '../lib/due-date.js';
 import { openTaskForm } from './modals/task-form.js';
+import { highlight } from '../lib/feedback.js';
 import { groupByCompany, setupTaskFilter } from './tasks-filter.js';
 
 // No.9 スケジュール タスク一覧（詳細設計書 第4章 No.9）。
@@ -247,6 +248,7 @@ export default async function init() {
     function taskRow(task, today) {
         // 期限は右端に1行で並べる。行そのものの幅が狭い（448px 未満）ときだけ、タスク名の下に出す
         const item = el('li', '@container');
+        item.dataset.taskId = task.id; // 保存した後に強調する行を探すため
         const row = el('div', 'flex min-h-[67px]');
 
         // チェックの列は、上下左の余白まで完了の切り替えにする（少しずれて押しても、編集を開かない）
@@ -290,7 +292,7 @@ export default async function init() {
             const selected = String(window.getSelection());
             if (e.detail > 0 && selected !== '' && selected !== selectedBefore) return;
             // 完了の切り替えを送っている途中でも、切り替えた後の値を保存する
-            openTaskForm({ task: { ...task, is_done: saving.get(task.id) ?? task.is_done }, onSaved: load });
+            openTaskForm({ task: { ...task, is_done: saving.get(task.id) ?? task.is_done }, onSaved: afterSave });
         });
 
         row.append(hit, body);
@@ -378,6 +380,16 @@ export default async function init() {
     ['mouseenter', 'focusin'].forEach((type) => toast.addEventListener(type, () => clearTimeout(toastTimer)));
     ['mouseleave', 'focusout'].forEach((type) => toast.addEventListener(type, hideToastLater));
 
+    // タスクを追加・編集した後：一覧を読み直し、保存した行を強調して、この画面の通知で知らせる（2026年12月15日 決定）。
+    // 共通のトースト（lib/feedback.js）は使わない（完了の「元に戻す」の通知と2つ重ならないように）。
+    // 行が見えないとき（完了済みの閉じたフォルダの中・絞り込みの外）は、強調せずに通知だけ出す
+    async function afterSave(saved, created) {
+        await load();
+        if (!saved) return;
+        highlight(list.querySelector(`[data-task-id="${CSS.escape(String(saved.id))}"]`));
+        showToast(saved.title, created ? '追加しました' : '保存しました');
+    }
+
     // ---- 操作 ----
 
     tabs.forEach((tab) =>
@@ -387,7 +399,7 @@ export default async function init() {
         }),
     );
     document.querySelectorAll('[data-add-task]').forEach((button) =>
-        button.addEventListener('click', () => openTaskForm({ onSaved: load })),
+        button.addEventListener('click', () => openTaskForm({ onSaved: afterSave })),
     );
 
     render();

@@ -58,6 +58,15 @@ class AppLayoutNavTest extends TestCase
         $response->assertSee('aria-label="ログアウト"', false);
     }
 
+    public function test_layout_has_a_hidden_toast_area(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        // 保存などが終わったことを知らせるトーストの置き場所（2026年12月15日 決定）。初めは隠しておき、画面の処理が出す
+        $this->assertMatchesRegularExpression('/<div role="status"[^>]*z-\[60\][^>]*>\s*<div id="app-toast"[^>]* hidden>/', $response->getContent());
+    }
+
     public function test_logo_is_the_sidebar_toggle(): void
     {
         $response = $this->get('/dashboard');

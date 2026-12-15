@@ -1,5 +1,6 @@
 import { api } from '../../lib/api.js';
 import { EVENT_TYPES } from '../../lib/constants.js';
+import { setSaving } from '../../lib/feedback.js';
 
 // 企業の候補（API-18）は、同じ画面の中では最初の1回だけ取り、2回目からは使い回す。
 // 取るのに失敗したときは、次に開いたときにもう一度取る
@@ -186,7 +187,8 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
             memo: memo === '' ? null : memo,
         };
 
-        submit.disabled = true;
+        const created = !form.dataset.eventId;
+        setSaving(submit, true);
         try {
             const data = form.dataset.eventId
                 ? await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'PUT', body })
@@ -195,12 +197,14 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
             if (Array.isArray(data?.warnings) && data.warnings.includes('overlap')) {
                 onOverlap?.();
             }
-            if (onSaved) await onSaved();
+            // 保存した予定（API-29・30 の応答の event）と、新しく登録したかどうかを呼び出し元へ渡す。
+            // 呼び出し元が、予定の強調とトーストに使う（2026年12月15日 決定）
+            if (onSaved) await onSaved(data?.event ?? null, created);
             else location.reload();
         } catch (err) {
             showError(firstError(err) ?? '保存できませんでした。時間をおいて再度お試しください');
         } finally {
-            submit.disabled = false;
+            setSaving(submit, false);
         }
         return undefined;
     };

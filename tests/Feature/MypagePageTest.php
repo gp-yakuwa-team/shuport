@@ -96,6 +96,16 @@ class MypagePageTest extends TestCase
         $response->assertDontSee('type="checkbox"', false);
     }
 
+    public function test_save_result_is_not_a_banner(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        // 保存できたことは、画面の下のトーストで知らせる（2026年12月15日 決定）。フォームの上の帯は置かない
+        $response->assertDontSee('id="save-complete"', false);
+        $response->assertSee('id="app-toast"', false);
+    }
+
     public function test_mypage_has_no_copy_buttons(): void
     {
         $response = $this->get('/mypage');

@@ -1,5 +1,6 @@
 import { api, apiFile } from '../lib/api.js';
 import { COMPANY_CREATE_NOTICE_KEY } from '../lib/constants.js';
+import { setSaving, showToast } from '../lib/feedback.js';
 
 // No.7 ES作成・編集（画面詳細設計書「企業追加・ES作成・帳票」v0.4 第4章）。
 // 新規（/entry-sheets/new）は API-08 で作成と生成開始を1回で行う。
@@ -770,13 +771,19 @@ export default async function init() {
         if (isNew) return;
         message.hidden = true;
         if (!validateInputs()) return;
+        setSaving(btnSave, true);
         try {
             await saveInternal();
             // 保存は遷移なしで、その場で完了を表示する（2026-12-10 の決定。
-            // v0.4 4.1 の「保存して No.5 企業一覧へ移る」は、この決定で変更）
-            showMessage('保存しました');
+            // v0.4 4.1 の「保存して No.5 企業一覧へ移る」は、この決定で変更）。
+            // 完了は、画面の下のトーストで知らせる（2026年12月15日 決定）
+            showToast('ESを保存しました');
         } catch (err) {
             showMessage(err.message || '保存できませんでした');
+        } finally {
+            setSaving(btnSave, false);
+            // setSaving は押せる状態に戻すので、最大文字数を超えた回答があるときは押せない状態に戻す
+            refreshSaveAvailability();
         }
     });
 

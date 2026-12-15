@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import { COMPANY_CREATE_NOTICE_KEY, INDUSTRIES } from '../lib/constants.js';
+import { queueToast, showToast } from '../lib/feedback.js';
 
 // 上限（API定義書 v18 6.3）。文字数はコードポイントで数える（v0.2 第2章）
 const NAME_MAX = 100;
@@ -153,6 +154,8 @@ export default function init() {
             } catch {
                 // 保存できない環境では、案内を出さずに No.7 を開く
             }
+            // 登録できたことは、移った先の画面のトーストで知らせる（2026年12月15日 決定）
+            queueToast('企業を登録しました');
             location.href = `/entry-sheets/new?company_id=${data.company_id}`;
             return;
         }
@@ -162,12 +165,16 @@ export default function init() {
             data?.research_job_status === 'limit_reached' ||
             data?.research_job_status === 'skipped_ai_unavailable'
         ) {
+            // 登録はできているので、トーストでも知らせる（2026年12月15日 決定）
+            showToast('企業を登録しました');
             showMessage(`${data.message ?? ''} <a href="/companies" class="font-bold underline">企業一覧を開く</a>`);
             buttons.forEach((b) => {
                 b.disabled = false;
             });
             return;
         }
+        // 登録できたことは、移った先の画面のトーストで知らせる（2026年12月15日 決定）
+        queueToast('企業を登録しました');
         if (action === 'register-and-es') {
             location.href = `/entry-sheets/new?company_id=${data.company_id}`;
         } else {

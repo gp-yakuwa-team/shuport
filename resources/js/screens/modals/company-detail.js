@@ -1,5 +1,6 @@
 import { api } from '../../lib/api.js';
 import { bulletItems, textBlocks } from '../../lib/bullets.js';
+import { setSaving, showToast } from '../../lib/feedback.js';
 
 // M1 企業詳細モーダル（基本設計書 v16 4.4・画面詳細設計書（マイページ・企業管理・スケジュール）v0.4 第5章）。
 // 取得は API-19、ES の中身は API-24、ログイン情報は API-21・22・23、
@@ -644,10 +645,11 @@ function wire() {
         }
         const empty = text.trim() === '';
         // 空にして保存すると削除になるので確認する（基本設計書 4.5 No.44）。もともと未登録なら確認しない
-        if (empty && detail?.job_info_text && !confirm('募集要項を削除しますか')) {
+        const deleting = empty && !!detail?.job_info_text;
+        if (deleting && !confirm('募集要項を削除しますか')) {
             return;
         }
-        btn.disabled = true;
+        setSaving(btn, true);
         try {
             const res = await api(`/api/v1/companies/${companyId}/job-info`, {
                 method: 'PUT',
@@ -655,13 +657,13 @@ function wire() {
             });
             detail.job_info_text = res?.job_info_text ?? null;
             renderJob();
-            msg.textContent = '募集要項を保存しました'; // 〔案〕
-            msg.hidden = false;
+            // 保存できたことは、画面の下のトーストで知らせる。失敗は今までどおり入力欄の下に出す（2026年12月15日 決定）
+            showToast(deleting ? '募集要項を削除しました' : '募集要項を保存しました'); // 〔案〕
         } catch (err) {
             error.textContent = err.message;
             error.hidden = false;
         } finally {
-            btn.disabled = false;
+            setSaving(btn, false);
         }
     });
     // 企業研究の開始・作り直し（API-09）。企業研究タブの「再実行」と、募集要項タブの「企業研究で生成」の両方から呼ぶ
@@ -770,7 +772,7 @@ function wire() {
 
     el('m1-btn-save-login').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
-        btn.disabled = true;
+        setSaving(btn, true);
         const msg = el('m1-login-message');
         msg.hidden = true;
         try {
@@ -793,14 +795,14 @@ function wire() {
             }
             await api(`/api/v1/companies/${companyId}/login-info`, { method: 'PUT', body });
             pwDirty = false;
-            msg.textContent = '採用サイトログイン情報を保存しました';
-            msg.hidden = false;
             updateLoginOpenLink();
+            // 保存できたことは、画面の下のトーストで知らせる。失敗は今までどおり欄に出す（2026年12月15日 決定）
+            showToast('採用サイトログイン情報を保存しました');
         } catch (err) {
             msg.textContent = err.message;
             msg.hidden = false;
         } finally {
-            btn.disabled = false;
+            setSaving(btn, false);
         }
     });
 

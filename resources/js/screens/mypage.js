@@ -1,4 +1,5 @@
 import { api } from '../lib/api.js';
+import { setSaving, showToast } from '../lib/feedback.js';
 
 const LINK_KINDS = ['GitHub', 'ポートフォリオ', 'Qiita', 'X', 'その他'];
 const LIMITS = {
@@ -704,7 +705,6 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
 export default async function init() {
     const form = document.getElementById('profile-form');
     const errorBox = document.getElementById('form-error');
-    const saveComplete = document.getElementById('save-complete');
     const loadError = document.getElementById('load-error');
     const saveButton = document.querySelector('[form="profile-form"]');
 
@@ -764,13 +764,11 @@ export default async function init() {
 
     form.addEventListener('input', () => {
         errorBox.hidden = true;
-        saveComplete.hidden = true;
     });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         errorBox.hidden = true;
-        saveComplete.hidden = true;
 
         const academic = [...educationBox.querySelectorAll('.education-row')]
             .map((row) => valuesFromRow(row, ['school_name', 'department', 'enrollment_ym', 'graduation_ym']))
@@ -856,14 +854,15 @@ export default async function init() {
             body[key] = textOrNull(document.getElementById(id).value);
         });
 
-        saveButton.disabled = true;
+        setSaving(saveButton, true);
         try {
             profile = await api('/api/v1/profile', { method: 'PUT', body });
-            saveComplete.hidden = false;
+            // 保存できたことは、画面の下のトーストで知らせる（2026年12月15日 決定。文言は画面詳細設計書 No.4）
+            showToast('プロフィールを保存しました');
         } catch (error) {
             showError(firstError(error) ?? '保存できませんでした。時間をおいて再度お試しください。');
         } finally {
-            saveButton.disabled = false;
+            setSaving(saveButton, false);
         }
     });
 }
