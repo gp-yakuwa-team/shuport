@@ -53,19 +53,34 @@ function el(tag, text, attrs = {}) {
 }
 
 export default async function init() {
-    let me;
-    let data;
+    // 本体（API-14）は /me を待たずに描く。バナーは両方そろった時点で出す
+    let me = null;
+    let data = null;
+    const showBannerIfReady = () => {
+        // LINE通知停止バナー：一般ユーザーかつ LINE 連携済みで、停止中のときだけ出す
+        if (me && data && !me.is_demo && me.line_linked && data.line_digest_suspended) {
+            document.getElementById('line-suspension-banner').hidden = false;
+        }
+    };
+    api('/api/v1/me')
+        .then((result) => {
+            me = result;
+            showBannerIfReady();
+        })
+        .catch(() => {});
+
     try {
-        [me, data] = await Promise.all([api('/api/v1/me'), api('/api/v1/dashboard')]);
+        data = await api('/api/v1/dashboard');
     } catch {
+        // 失敗したら、読み込み中の表示を消して失敗を明示する
+        document.querySelectorAll('[data-dashboard-loading]').forEach((node) => node.remove());
+        document
+            .querySelectorAll('section[aria-busy="true"]')
+            .forEach((node) => node.setAttribute('aria-busy', 'false'));
         document.getElementById('load-error').hidden = false;
         return;
     }
-
-    // LINE通知停止バナー：一般ユーザーかつ LINE 連携済みで、停止中のときだけ出す
-    if (!me?.is_demo && me?.line_linked && data.line_digest_suspended) {
-        document.getElementById('line-suspension-banner').hidden = false;
-    }
+    showBannerIfReady();
 
     renderUpcoming(data.upcoming_events ?? []);
     renderDueSoon(data.due_soon ?? []);

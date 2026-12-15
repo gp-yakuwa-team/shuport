@@ -8,6 +8,9 @@ use App\Models\Company;
  * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）。
  * Schema の形を確かめたあと、アプリ側の規則で、ラベルの付け直し・要素の除外・
  * uncertain の付け直しを行う。保存してはいけない応答は InvalidAiResponseException を投げる。
+ * meta（provider・model・grounded・retrieved_at）は AI に書かせず、サーバー側で入れる。
+ * grounded は、1段目の groundingMetadata に検索の記録があるかどうかで決める
+ * （整形結果の自己申告は当てにならないため、2026-12-09 に変更）。
  *
  * R-P01-15〜18（再利用・回数・メインAIが使えないとき）は投入する側（API）で、
  * R-P01-16・20（保存の決まり）は保存する側で扱う。
@@ -18,7 +21,7 @@ final class CompanyResearchValidator
 
     public const ANALYSIS_LABEL = 'AI分析情報';
 
-    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'meta'];
+    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'];
 
     private const TAG = '/\[(?:電話番号|学校名|住所|メールアドレス|郵便番号|URL\d+)\]/u';
 
@@ -44,11 +47,12 @@ final class CompanyResearchValidator
     /**
      * @param  array<string, mixed>  $data  AI の応答（JSON をデコードしたもの）
      * @param  array<string, mixed>  $groundingMetadata  Gemini の groundingMetadata
+     * @param  string  $model  1段目に応答したモデル（meta のサーバー側生成に使う）
      * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
      *
      * @throws InvalidAiResponseException
      */
-    public function validate(array $data, string $inputCompanyName, array $groundingMetadata, string $todayJst): array
+    public function validate(array $data, string $inputCompanyName, array $groundingMetadata, string $todayJst, string $model): array
     {
         $this->errors = [];
         $this->warnings = [];
@@ -60,16 +64,12 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
         }
 
-        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, meta: array<string, mixed>} $data */
+        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
 
-        // R-P01-08：グラウンディングを使っていない応答は保存しない
-        if (($data['meta']['grounded'] ?? null) !== true) {
-            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true']);
-        }
-
-        // R-P01-09：検索候補も引用もない
+        // R-P01-09：検索候補も引用もない（grounded_unverified の発生条件はこれだけ。
+        // grounded の印は整形結果の自己申告ではなく、この確認で決める）
         if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
+            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
         }
 
         // R-P01-13：別の企業の研究結果を保存しない
@@ -79,7 +79,7 @@ final class CompanyResearchValidator
 
         $year = substr($todayJst, 0, 4);
 
-        foreach (['business_overview', 'selection_flow'] as $key) {
+        foreach (['business_overview', 'selection_flow', 'job_info'] as $key) {
             $data[$key] = $this->factText($data[$key], $key, $year);
         }
 
@@ -88,10 +88,26 @@ final class CompanyResearchValidator
         }
 
         $data['interview_questions'] = $this->interviewQuestions($data['interview_questions']);
-        $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
         $data['sources'] = $this->sources($data['sources']);
+        $data['meta'] = self::serverMeta($model);
 
         return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
+    }
+
+    /**
+     * meta は AI に書かせず、サーバー側で入れる。grounded は、1段目の groundingMetadata に
+     * 検索の記録があることを確かめた後にだけ true になる（このメソッドは確認の後に呼ぶ）。
+     *
+     * @return array{provider: string, model: string, grounded: bool, retrieved_at: string}
+     */
+    private static function serverMeta(string $model): array
+    {
+        return [
+            'provider' => 'gemini',
+            'model' => $model,
+            'grounded' => true,
+            'retrieved_at' => now('Asia/Tokyo')->toIso8601String(),
+        ];
     }
 
     /**
@@ -196,48 +212,6 @@ final class CompanyResearchValidator
     }
 
     /**
-     * 最新トピックス。R-P01-01・06・07・11・12・19。
-     *
-     * @param  list<array<string, mixed>>  $items
-     * @return list<array<string, mixed>>
-     */
-    private function latestTopics(array $items, string $todayJst): array
-    {
-        $kept = [];
-
-        foreach ($items as $index => $item) {
-            if (! str_starts_with((string) $item['url'], 'https://')) {
-                $this->exclude("/latest_topics/{$index}: url is not https");
-
-                continue;
-            }
-
-            if (is_string($item['published_at']) && $item['published_at'] > $todayJst) {
-                $this->exclude("/latest_topics/{$index}: published_at is in the future");
-
-                continue;
-            }
-
-            $joined = $item['title'].' '.$item['summary'];
-
-            if ($this->isRestoration($joined) || $this->hasPii($joined)) {
-                $this->exclude("/latest_topics/{$index}: discarded (personal information)");
-
-                continue;
-            }
-
-            if (preg_match(self::TAG, $joined) === 1) {
-                $this->warnings[] = "/latest_topics/{$index}: masking tag remains";
-            }
-
-            $item['label'] = self::FACT_LABEL;
-            $kept[] = $item;
-        }
-
-        return $kept;
-    }
-
-    /**
      * @param  list<array<string, mixed>>  $items
      * @return list<array<string, mixed>>
      */
@@ -272,6 +246,7 @@ final class CompanyResearchValidator
         $this->string($data['company_name'], '/company_name', 120);
         $this->factShape($data['business_overview'], '/business_overview');
         $this->factShape($data['selection_flow'], '/selection_flow');
+        $this->factShape($data['job_info'], '/job_info');
 
         foreach (['strengths', 'weaknesses'] as $key) {
             foreach ($this->list($data[$key], "/{$key}", 5) as $i => $item) {
@@ -295,49 +270,49 @@ final class CompanyResearchValidator
             }
         }
 
-        foreach ($this->list($data['latest_topics'], '/latest_topics', 5) as $i => $item) {
-            if ($this->object($item, "/latest_topics/{$i}", ['title', 'summary', 'published_at', 'url', 'source_name', 'label'])) {
-                /** @var array<string, mixed> $item */
-                $this->string($item['title'], "/latest_topics/{$i}/title", 200);
-                $this->string($item['summary'], "/latest_topics/{$i}/summary", 700);
-                $this->string($item['url'], "/latest_topics/{$i}/url");
-                $this->string($item['source_name'], "/latest_topics/{$i}/source_name", 120);
-                $this->string($item['label'], "/latest_topics/{$i}/label");
+        $this->sourcesShape($data['sources']);
+    }
 
-                if ($item['published_at'] !== null && ! $this->isDate($item['published_at'])) {
-                    $this->errors[] = "/latest_topics/{$i}/published_at: must be null or a date (YYYY-MM-DD)";
-                }
-            }
-        }
+    private function sourcesShape(mixed $value): void
+    {
+        foreach ($this->list($value, '/sources', 10) as $i => $item) {
+            if (! is_array($item) || ($item !== [] && array_is_list($item))) {
+                $this->errors[] = "/sources/{$i}: must be an object";
 
-        foreach ($this->list($data['sources'], '/sources', 10) as $i => $item) {
-            if ($this->object($item, "/sources/{$i}", ['title', 'url', 'source_type'])) {
-                /** @var array<string, mixed> $item */
-                $this->string($item['title'], "/sources/{$i}/title", 200);
-                $this->string($item['url'], "/sources/{$i}/url");
-
-                if (! in_array($item['source_type'], ['official', 'news', 'other'], true)) {
-                    $this->errors[] = "/sources/{$i}/source_type: must be one of official, news, other";
-                }
-            }
-        }
-
-        if ($this->object($data['meta'], '/meta', ['provider', 'model', 'grounded', 'retrieved_at'])) {
-            /** @var array<string, mixed> $meta */
-            $meta = $data['meta'];
-
-            if ($meta['provider'] !== 'gemini') {
-                $this->errors[] = '/meta/provider: must be "gemini"';
+                continue;
             }
 
-            $this->string($meta['model'], '/meta/model', 100);
+            // note は任意（出典の説明が無い応答もありうるため、必須にはしない）
+            $missing = array_diff(['title', 'url', 'source_type'], array_keys($item));
+            $extra = array_diff(array_keys($item), ['title', 'url', 'source_type', 'note']);
 
-            if (! is_bool($meta['grounded'])) {
-                $this->errors[] = '/meta/grounded: must be a boolean';
+            foreach ($missing as $key) {
+                $this->errors[] = "/sources/{$i}/{$key}: is required";
             }
 
-            if (! is_string($meta['retrieved_at']) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/', $meta['retrieved_at']) !== 1) {
-                $this->errors[] = '/meta/retrieved_at: must be a date-time';
+            foreach ($extra as $key) {
+                $this->errors[] = "/sources/{$i}/{$key}: is not allowed";
+            }
+
+            if ($missing !== []) {
+                continue;
+            }
+
+            $this->string($item['title'], "/sources/{$i}/title", 200);
+
+            // 題は出典カードの見出しとしてそのまま画面に出るため、空は認めない（2026-12-11 の決定）
+            if (is_string($item['title']) && trim($item['title']) === '') {
+                $this->errors[] = "/sources/{$i}/title: must not be empty";
+            }
+
+            $this->string($item['url'], "/sources/{$i}/url");
+
+            if (array_key_exists('note', $item)) {
+                $this->string($item['note'], "/sources/{$i}/note", 200);
+            }
+
+            if (! in_array($item['source_type'], ['official', 'news', 'other'], true)) {
+                $this->errors[] = "/sources/{$i}/source_type: must be one of official, news, other";
             }
         }
     }
@@ -414,15 +389,6 @@ final class CompanyResearchValidator
         }
     }
 
-    private function isDate(mixed $value): bool
-    {
-        if (! is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) !== 1) {
-            return false;
-        }
-
-        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
-    }
-
     /**
      * @param  array<string, mixed>  $groundingMetadata
      */
@@ -433,6 +399,36 @@ final class CompanyResearchValidator
 
         return (is_string($rendered) && trim($rendered) !== '')
             || (is_array($chunks) && $chunks !== []);
+    }
+
+    /**
+     * R-P01-09 の検証エラーの文言。
+     * groundingMetadata 自体が応答に無いのか、あるが検索の記録が無いのかで文言を分け、
+     * error_logs の記録だけで失敗の段階を切り分けられるようにする（診断用）。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     */
+    private function groundingError(array $groundingMetadata): string
+    {
+        return $groundingMetadata === []
+            ? 'groundingMetadata: missing'
+            : 'groundingMetadata: present but no search entry point and no grounding chunks ('.$this->groundingSummary($groundingMetadata).')';
+    }
+
+    /**
+     * 検索の記録の概要（groundingChunks の件数と searchEntryPoint の有無）。
+     * 検証エラーの文言に含め、/meta/grounded で落ちた場合にも検索の記録が
+     * あったかどうかを error_logs から分かるようにする（診断用）。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     */
+    private function groundingSummary(array $groundingMetadata): string
+    {
+        $chunks = $groundingMetadata['groundingChunks'] ?? null;
+        $rendered = $groundingMetadata['searchEntryPoint']['renderedContent'] ?? null;
+
+        return 'groundingChunks='.(is_array($chunks) ? count($chunks) : 0)
+            .', searchEntryPoint='.(is_string($rendered) && trim($rendered) !== '' ? 'あり' : 'なし');
     }
 
     private function exclude(string $message): void

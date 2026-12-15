@@ -11,6 +11,9 @@ export default async function init() {
         toast.hidden = false;
     };
 
+    // 状態（API-35）が届くまでは「読み込み中」を出す
+    document.getElementById('line-status').textContent = '読み込み中…';
+
     let me;
     try {
         me = await api('/api/v1/me');
@@ -32,6 +35,13 @@ export default async function init() {
     const linkCodeBtn = document.getElementById('btn-link-code');
     const unlinkBtn = document.getElementById('btn-unlink');
     function renderLineState() {
+        if (!me) {
+            // 状態が取れなかったときは「未連携」とは表示しない
+            lineStatus.textContent = '取得できませんでした。時間をおいて再度開いてください';
+            linkCodeBtn.disabled = true;
+            unlinkBtn.disabled = true;
+            return;
+        }
         if (me?.line_linked) {
             lineStatus.textContent = '連携済み';
             linkCodeBtn.hidden = true;

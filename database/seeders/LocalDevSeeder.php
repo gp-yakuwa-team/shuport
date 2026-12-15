@@ -118,7 +118,6 @@ class LocalDevSeeder extends Seeder
             $company->research_weaknesses = '弱みの表示確認用テキストです。';
             $company->research_selection_flow = 'ES → Webテスト → 一次面接 → 最終面接 → 内定';
             $company->research_interview_questions = '想定質問の表示確認用テキストです。';
-            $company->research_latest_topics = '最新トピックスの表示確認用テキストです。';
             $company->research_generated_at = now();
         }
 

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ResolvesOwnCompany;
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Event;
 use App\Support\ProblemDetails;
 use Carbon\CarbonImmutable;
@@ -13,10 +13,12 @@ use Illuminate\Validation\Rule;
 
 class EventController extends Controller
 {
+    use ResolvesOwnCompany;
+
     /**
      * API-28 予定一覧取得: 期間を指定して予定の一覧を返す（カレンダー No.8）。
-     * start・end は必須（日本時間の暦日）。start_at が start の 00:00 から
-     * end の 23:59 までの予定を、start_at 昇順で返す（詳細設計書 v6 付録A）。
+     * start・end は必須（日本時間の暦日）。指定期間と重なる予定を、
+     * start_at 昇順で返す（詳細設計書 v9 付録A）。
      */
     public function index(Request $request): JsonResponse
     {
@@ -30,7 +32,20 @@ class EventController extends Controller
 
         $events = Event::query()
             ->where('user_id', $request->user()->id)
-            ->whereBetween('start_at', [$from, $to])
+            ->where(function ($query) use ($from, $to) {
+                $query
+                    ->where(function ($overlap) use ($from, $to) {
+                        $overlap
+                            ->whereNotNull('end_at')
+                            ->where('start_at', '<=', $to)
+                            ->where('end_at', '>=', $from);
+                    })
+                    ->orWhere(function ($single) use ($from, $to) {
+                        $single
+                            ->whereNull('end_at')
+                            ->whereBetween('start_at', [$from, $to]);
+                    });
+            })
             ->with('company:id,company_name')
             ->orderBy('start_at')
             ->orderBy('created_at')
@@ -158,27 +173,6 @@ class EventController extends Controller
         }
 
         return $event;
-    }
-
-    /**
-     * company_id が指す自分の企業を返す。指定が無ければ null、
-     * 他人の企業・存在しない企業は 404 の problem+json。
-     */
-    private function resolveCompany(Request $request, ?string $companyId): Company|JsonResponse|null
-    {
-        if ($companyId === null) {
-            return null;
-        }
-
-        $company = Company::query()
-            ->where('user_id', $request->user()->id)
-            ->find($companyId);
-
-        if ($company === null) {
-            return ProblemDetails::response(404, '企業が見つかりません', $request);
-        }
-
-        return $company;
     }
 
     /**

@@ -70,6 +70,63 @@ class AiGatewayTest extends TestCase
         }
     }
 
+    /**
+     * P-04（業界の候補）・P-05（LINEのトーク解析）：Gemini の時間切れ（接続エラー）でもサブAIへ切り替える。
+     */
+    public function test_gemini_timeout_falls_back_to_workers_ai_for_industry_and_line(): void
+    {
+        foreach (['業界の候補', 'LINEのトーク解析'] as $purpose) {
+            Http::fake([
+                'generativelanguage.googleapis.com/*' => Http::failedConnection(),
+                'api.cloudflare.com/*' => Http::response([
+                    'result' => ['response' => '{"draft":"from-sub"}'],
+                ]),
+            ]);
+
+            $result = app(AiGateway::class)->generateJson($purpose, 'prompt');
+
+            $this->assertSame(['draft' => 'from-sub'], $result, $purpose);
+        }
+    }
+
+    /**
+     * P-04・P-05：切り替えた先の Workers AI も時間切れ（接続エラー）のときは、AI の失敗（AiServiceException）になる。
+     */
+    public function test_workers_ai_timeout_after_fallback_is_ai_failure_for_industry_and_line(): void
+    {
+        foreach (['業界の候補', 'LINEのトーク解析'] as $purpose) {
+            Http::fake([
+                'generativelanguage.googleapis.com/*' => Http::failedConnection(),
+                'api.cloudflare.com/*' => Http::failedConnection(),
+            ]);
+
+            try {
+                app(AiGateway::class)->generateJson($purpose, 'prompt');
+                $this->fail("AiServiceException was not thrown: {$purpose}");
+            } catch (AiServiceException $e) {
+                $this->assertSame(0, $e->getCode(), $purpose);
+            }
+        }
+    }
+
+    public function test_gemini_timeout_does_not_fall_back_for_company_research(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::failedConnection(),
+            'api.cloudflare.com/*' => Http::response([
+                'result' => ['response' => '{"draft":"should-not-be-used"}'],
+            ]),
+        ]);
+
+        $this->expectException(AiServiceException::class);
+
+        try {
+            app(AiGateway::class)->generateJson('企業研究', 'prompt');
+        } finally {
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.cloudflare.com'));
+        }
+    }
+
     public function test_gemini_unavailable_when_paid_project_not_verified(): void
     {
         config(['ai.gemini.paid_project_verified' => false]);

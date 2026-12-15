@@ -20,7 +20,7 @@ class AiUsageGate
      * JST の1日に20回まで。再利用した場合と、メインAIが使えず研究を始めなかった場合は数えない
      * （＝行を作らない）ため、ここでは行の数だけを見る。
      */
-    private const RESEARCH_PURPOSES = ['企業研究', '最新トピックス再取得'];
+    private const RESEARCH_PURPOSES = ['企業研究'];
 
     private const RESEARCH_LIMIT = 20;
 

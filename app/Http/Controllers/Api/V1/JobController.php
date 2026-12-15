@@ -14,7 +14,6 @@ class JobController extends Controller
     private const JOB_TYPES = [
         '企業研究' => 'research_company',
         'ES生成' => 'generate_es_draft',
-        '最新トピックス再取得' => 'refresh_topics',
     ];
 
     /**

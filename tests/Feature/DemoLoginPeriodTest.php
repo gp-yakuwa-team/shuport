@@ -91,6 +91,27 @@ class DemoLoginPeriodTest extends TestCase
         $this->assertFalse(DemoLoginPeriod::isOpen());
     }
 
+    /**
+     * 終了の値が日付だけのときは、その日の終わりまで期間の中とする。
+     * 開始の値が日付だけのときは、その日の 0:00 からとする。
+     */
+    public function test_date_only_end_covers_the_whole_last_day(): void
+    {
+        $this->setPeriod('2026-12-02', '2026-12-18');
+
+        $this->travelToJst('2026-12-02 00:00:00');
+        $this->assertTrue(DemoLoginPeriod::isOpen());
+
+        $this->travelToJst('2026-12-18 12:00:00');
+        $this->assertTrue(DemoLoginPeriod::isOpen());
+
+        $this->travelToJst('2026-12-18 23:59:59');
+        $this->assertTrue(DemoLoginPeriod::isOpen());
+
+        $this->travelToJst('2026-12-19 00:00:00');
+        $this->assertFalse(DemoLoginPeriod::isOpen());
+    }
+
     public function test_closed_when_value_cannot_be_read(): void
     {
         $this->travelToJst('2026-12-02 12:00:00');

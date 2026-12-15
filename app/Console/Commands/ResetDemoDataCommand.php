@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Support\DemoPeriod;
+use App\Support\DemoLoginPeriod;
 use App\Support\ErrorRecorder;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Console\Command;
@@ -23,7 +23,7 @@ class ResetDemoDataCommand extends Command
 
     public function handle(DemoDataSeeder $seeder): int
     {
-        if (! DemoPeriod::coversToday()) {
+        if (! DemoLoginPeriod::coversToday()) {
             $this->info('体験用ログインの期間外のため、初期化しません。');
 
             return self::SUCCESS;

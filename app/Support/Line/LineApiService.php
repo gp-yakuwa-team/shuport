@@ -51,12 +51,29 @@ class LineApiService
      *
      * @throws LineApiException
      */
-    public function push(string $lineUserId, array $messages): void
+    public function push(string $lineUserId, array $messages, ?string $retryKey = null): void
     {
         $this->post('/push', [
             'to' => $lineUserId,
             'messages' => $messages,
-        ]);
+        ], $retryKey === null ? [] : ['X-Line-Retry-Key' => $retryKey]);
+    }
+
+    /**
+     * 今月の上限（LINE の API で取得する）。
+     *
+     * @throws LineApiException
+     */
+    public function monthlyLimit(): int
+    {
+        $response = Http::withToken($this->token())
+            ->get(self::BASE_URL.'/quota');
+
+        if ($response->failed()) {
+            throw new LineApiException("LINE quota request failed with status {$response->status()}.");
+        }
+
+        return (int) $response->json('value', 0);
     }
 
     /**
@@ -91,9 +108,14 @@ class LineApiService
      *
      * @throws LineApiException
      */
-    private function post(string $path, array $payload): void
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $headers
+     */
+    private function post(string $path, array $payload, array $headers = []): void
     {
         $response = Http::withToken($this->token())
+            ->withHeaders($headers)
             ->post(self::BASE_URL.$path, $payload);
 
         if ($response->failed()) {

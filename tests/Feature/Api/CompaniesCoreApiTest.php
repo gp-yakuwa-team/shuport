@@ -6,6 +6,7 @@ use App\Models\AiJob;
 use App\Models\Company;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -251,6 +252,19 @@ class CompaniesCoreApiTest extends TestCase
         $this->assertSame(1, AiJob::count());
     }
 
+    public function test_research_releases_company_lock(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        $this->postJson("/api/v1/companies/{$company->id}/research", [], $this->headers($this->userId))->assertStatus(202);
+
+        // 4.10 2.4 の research:{company_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('research:'.$company->id, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
     public function test_research_for_other_users_company_is_404(): void
     {
         $company = $this->makeCompany($this->otherUserId);
@@ -260,16 +274,85 @@ class CompaniesCoreApiTest extends TestCase
         $response->assertStatus(404);
     }
 
-    public function test_topics_refresh_when_ai_unavailable_returns_200_unavailable(): void
+    public function test_research_accepts_company_with_recent_research(): void
     {
-        config(['ai.gemini.api_key' => null]);
+        // 決定A-2（2026年12月8日）：30日以内の研究結果がある企業でも、受け付けて作り直す
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+        DB::table('companies')->where('id', $company->id)->update(['research_generated_at' => now()->subDays(3)]);
+        $logs = DB::table('ai_usage_logs')->where('purpose', '企業研究')->count();
+
+        $response = $this->postJson("/api/v1/companies/{$company->id}/research", [], $this->headers($this->userId));
+
+        $response->assertStatus(202);
+        Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $company->id);
+        $this->assertSame($logs + 1, DB::table('ai_usage_logs')->where('purpose', '企業研究')->count());
+    }
+
+    /**
+     * @return array{string, string, string}
+     */
+    private function lockCases(): array
+    {
+        return ['research', 'research', '企業研究'];
+    }
+
+    /**
+     * 10秒待ってもロックが取れず、処理中のジョブも無ければ 409（SV 判断 2026-12-04）。
+     */
+    private function assertLockBusyReturns409(): void
+    {
+        [$key, $path, $purpose] = $this->lockCases();
+        $this->geminiAvailable();
         $company = $this->makeCompany($this->userId);
 
-        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
+        // 別のリクエストがロックを持っている状態（待ち時間より長く持たせる）
+        $held = Cache::lock($key.':'.$company->id, 60);
+        $this->assertTrue($held->get());
 
-        $response->assertStatus(200);
-        $response->assertJsonPath('data.topics_status', 'unavailable');
-        $response->assertJsonPath('data.job_id', null);
+        $response = $this->postJson("/api/v1/companies/{$company->id}/{$path}", [], $this->headers($this->userId));
+        $held->release();
+
+        $response->assertStatus(409);
+        $response->assertJsonPath('detail', '同じ企業の処理が進んでいます。時間をおいて再度お試しください');
+        $this->assertSame(0, AiJob::count());
+        $this->assertSame(0, DB::table('ai_usage_logs')->where('purpose', $purpose)->count());
+        Queue::assertNothingPushed();
+    }
+
+    /**
+     * 10秒待ってもロックが取れず、処理中のジョブがあれば 202 でその job_id（回数は数えない）。
+     */
+    private function assertLockBusyReturnsInFlightJob(): void
+    {
+        [$key, $path, $purpose] = $this->lockCases();
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        $first = $this->postJson("/api/v1/companies/{$company->id}/{$path}", [], $this->headers($this->userId));
+        $first->assertStatus(202);
+        DB::table('ai_jobs')->update(['created_at' => now()]);
+
+        $held = Cache::lock($key.':'.$company->id, 60);
+        $this->assertTrue($held->get());
+
+        $second = $this->postJson("/api/v1/companies/{$company->id}/{$path}", [], $this->headers($this->userId));
+        $held->release();
+
+        $second->assertStatus(202);
+        $second->assertJsonPath('data.job_id', $first->json('data.job_id'));
+        $this->assertSame(1, AiJob::count());
+        $this->assertSame(1, DB::table('ai_usage_logs')->where('purpose', $purpose)->count());
+    }
+
+    public function test_research_lock_busy_without_job_returns_409(): void
+    {
+        $this->assertLockBusyReturns409();
+    }
+
+    public function test_research_lock_busy_with_job_returns_202_same_job(): void
+    {
+        $this->assertLockBusyReturnsInFlightJob();
     }
 
     public function test_destroy_deletes_own_company(): void

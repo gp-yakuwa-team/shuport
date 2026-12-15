@@ -33,26 +33,15 @@ class MypagePageTest extends TestCase
         $response->assertSee('group-hover:bg-border', false);
     }
 
-    public function test_education_uses_month_and_type_fields(): void
+    public function test_month_fields_have_group_labels_for_the_custom_picker(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">年月</legend>', false);
-        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">区分</legend>', false);
-        $response->assertSee('aria-label="年月"', false);
-        $response->assertSee('min="1900-01" max="2100-12"', false);
-        $response->assertSee('aria-label="学歴の区分"', false);
-        $response->assertSeeInOrder([
-            '<option value="">選択してください</option>',
-            '<option value="入学">入学</option>',
-            '<option value="卒業">卒業</option>',
-            '<option value="卒業見込み">卒業見込み</option>',
-            '<option value="中退">中退</option>',
-        ], false);
-        $response->assertSee('data-field="graduation_ym"', false);
+        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">入学年月</legend>', false);
+        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>', false);
         $response->assertSee('<legend class="block">取得年月</legend>', false);
-        $this->assertSame(4, substr_count($response->getContent(), 'type="month"'));
+        $this->assertSame(5, substr_count($response->getContent(), 'type="month"'));
     }
 
     public function test_profile_does_not_render_required_markers(): void
@@ -89,23 +78,30 @@ class MypagePageTest extends TestCase
         $response->assertSee('id="btn-add-qualification"', false);
         $response->assertSee('aria-label="この資格を削除"', false);
         $response->assertSee('sm:w-64 sm:flex-none', false);
-        $response->assertSeeInOrder([
-            'data-field="name"',
-            'data-field="acquired_ym"',
-            'data-qualification-status',
-        ], false);
         $response->assertSee('h-6 w-6 items-center justify-center rounded-full', false);
         $response->assertSee('group-hover:bg-border', false);
-        $this->assertSame(3, substr_count($response->getContent(), 'data-qualification-status'));
-        foreach (['合格', '認定', '取得', 'その他'] as $status) {
-            $this->assertSame(
-                3,
-                substr_count($response->getContent(), '<option value="'.$status.'">'.$status.'</option>'),
-            );
-        }
         $this->assertSame(
             3,
             substr_count($response->getContent(), 'class="qualification-row relative flex flex-col items-end gap-space-2 rounded-md bg-bg-page p-space-3 sm:flex-row sm:gap-space-4"'),
         );
+    }
+
+    public function test_qualification_choice_is_a_radio_pair_with_an_unselected_state(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSee('id="has-qual-yes" type="radio" name="has_qualifications" value="true"', false);
+        $response->assertSee('id="has-qual-no" type="radio" name="has_qualifications" value="false"', false);
+        $response->assertDontSee('type="checkbox"', false);
+    }
+
+    public function test_mypage_has_no_copy_buttons(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertDontSee('data-copy-target', false);
+        $response->assertDontSee('をコピー', false);
     }
 }

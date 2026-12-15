@@ -13,6 +13,7 @@ use App\Support\Ai\CompanyResearchText;
 use App\Support\Ai\CompanyResearchValidator;
 use App\Support\Ai\GeminiApiService;
 use App\Support\Ai\GeminiResponse;
+use App\Support\Ai\GroundingSourceResolver;
 use App\Support\Ai\GroundingSources;
 use App\Support\Ai\InvalidAiResponseException;
 use App\Support\Ai\PiiLeakBlockedException;
@@ -21,6 +22,7 @@ use App\Support\Ai\Prompt;
 use App\Support\ErrorRecorder;
 use App\Support\LoginInfoCipher;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -29,6 +31,8 @@ use Throwable;
  * BG-01 企業研究（4.10 3.1、4.11 3.1 の P-01）。
  * 検索連携（Google Search Grounding）の応答 → JSON Schema への整形、の2段で Gemini を呼ぶ
  * （4.11 第7章 No.5。1段目15秒・2段目10秒）。Workers AI には切り替えない。
+ * 1段目は文章（prose）で受ける。1段目に JSON の形を課すと検索が発火しないことを
+ * 実測で確かめたため（2026-12-09）。整形は2段目だけが担う。
  */
 class ResearchCompanyJob extends AiJobBase
 {
@@ -51,7 +55,7 @@ class ResearchCompanyJob extends AiJobBase
         'temperature' => 0.2,
         'top_p' => 0.95,
         'max_output_tokens' => 8192,
-        'thinking_budget' => 512,
+        'thinking_budget' => null,
     ];
 
     /** 入力に入れてよいキー（4.11 3.1.3、2.4.4 の C-03） */
@@ -75,7 +79,7 @@ class ResearchCompanyJob extends AiJobBase
         parent::__construct($aiJobId);
     }
 
-    public function handle(GeminiApiService $gemini, PiiMasker $masker, CompanyResearchValidator $validator, LoginInfoCipher $cipher): void
+    public function handle(GeminiApiService $gemini, PiiMasker $masker, CompanyResearchValidator $validator, LoginInfoCipher $cipher, GroundingSourceResolver $sourceResolver): void
     {
         // 1. 「未処理」の行だけを「生成中」にする。できなければ終える
         if (! $this->claimStarted()) {
@@ -92,8 +96,13 @@ class ResearchCompanyJob extends AiJobBase
                 return;
             }
 
-            // 3. ほかのジョブが先に30日以内の研究を終えていれば、研究をせずに完了にする
-            if ($company->research_generated_at !== null && $company->research_generated_at->greaterThanOrEqualTo(now()->subDays(30))) {
+            // 3. このジョブを投入した後に、ほかのジョブが先に研究を終えていれば、研究をせずに完了にする。
+            //    30日以内かどうかでは判定しない（API-09 の「再実行」は30日以内でも研究する。4.10 3.1 処理の手順3。2026年12月8日 決定A-2）
+            $queuedAt = AiJob::query()->whereKey($this->aiJobId)->value('created_at');
+
+            if ($company->research_generated_at !== null && $queuedAt !== null
+                && $company->research_generated_at->greaterThan(Carbon::parse($queuedAt))) {
+                $this->clearResearchStage();
                 $this->markCompleted();
 
                 return;
@@ -103,9 +112,10 @@ class ResearchCompanyJob extends AiJobBase
             $this->markProgress(2);
             [$input, $envelope] = $this->buildInput($company, $masker, $cipher);
 
-            // 5. 1段目：検索連携を付けて送る
+            // 5. 1段目：検索連携を付けて送る。進み具合（詳細APIのプログレスバー用）も合わせて記録する
+            $company->update(['research_stage' => 'searching']);
             $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
-                Prompt::system('P-01', 'system.txt', 'schema.json'),
+                Prompt::system('P-01'),
                 $envelope,
                 ['timeout' => $timeout, 'grounding' => true] + self::PARAMETERS,
             ), self::GROUNDING_SECONDS);
@@ -116,10 +126,11 @@ class ResearchCompanyJob extends AiJobBase
 
             // 6. 2段目：Schema の形に直し、finish_reason・Schema・R-P01 を確かめる（修復は1回）
             $this->markProgress(3);
+            $company->update(['research_stage' => 'formatting']);
             $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
 
             // 7. 1つのトランザクションで保存する
-            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model);
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text, $sourceResolver);
 
             if ($validated['excluded'] !== []) {
                 ErrorRecorder::record(
@@ -129,12 +140,18 @@ class ResearchCompanyJob extends AiJobBase
                 );
             }
         } catch (AiServiceException $e) {
-            $this->failWithReason($this->providerFailureCode($e), '外部サービス');
+            $this->clearResearchStage();
+            $this->failWithReason($this->providerFailureCode($e).$this->modelSuffix(), '外部サービス');
         } catch (InvalidAiResponseException $e) {
-            $this->failWithReason($e->reason, '外部サービス');
+            $this->clearResearchStage();
+            // 検証エラーの詳細（パスと理由）と、実際に使ったモデル名も理由コードに続けて error_logs に残す。
+            // 理由コードだけでは切り分けられない失敗の原因を特定するため（API-11 の応答は変えない）
+            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : '').$this->modelSuffix(), '外部サービス');
         } catch (PiiLeakBlockedException $e) {
+            $this->clearResearchStage();
             $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
         } catch (Throwable $e) {
+            $this->clearResearchStage();
             $this->markFailed();
             ErrorRecorder::record($e, $e instanceof QueryException ? 'データベース' : 'バックグラウンド処理', $this->location());
         }
@@ -206,7 +223,7 @@ class ResearchCompanyJob extends AiJobBase
                     throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
                 }
 
-                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst());
+                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
             } catch (InvalidAiResponseException $e) {
                 $last = $e;
 
@@ -259,20 +276,25 @@ class ResearchCompanyJob extends AiJobBase
      * @param  array<string, mixed>  $result
      * @param  array<string, mixed>  $groundingMetadata
      */
-    private function save(Company $company, array $result, array $groundingMetadata, string $model): void
+    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose, GroundingSourceResolver $sourceResolver): void
     {
         $columns = CompanyResearchText::columns($result) + [
             'research_generated_at' => now(),
-            'topics_fetched_at' => now(),
         ];
 
-        // 研究全体の検索候補・出典は、最初の研究で入れ、以後は上書きしない（R-P01-16）
-        if ($company->search_suggestions_html === null) {
-            $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        }
+        // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする（R-P01-16）
+        $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
+        $columns['source_links'] = $this->sourceLinks($groundingMetadata, $result['sources'] ?? [], $prose, $sourceResolver);
 
-        if ($company->source_links === null) {
-            $columns['source_links'] = GroundingSources::sourceLinks($groundingMetadata);
+        // 進み具合は実行していない状態に戻し、実行された検索クエリを控える（2026-12-10 のモーダル改善）
+        $columns['research_stage'] = null;
+        $columns['research_search_queries'] = GroundingSources::searchQueries($groundingMetadata);
+
+        // 募集要項も生成結果で埋める。生成結果が空のときは、今の募集要項を消さない
+        $jobInfo = $result['job_info']['text'] ?? null;
+
+        if (is_string($jobInfo) && trim($jobInfo) !== '') {
+            $columns['job_info_text'] = $jobInfo;
         }
 
         DB::transaction(function () use ($company, $columns, $model): void {
@@ -293,12 +315,63 @@ class ResearchCompanyJob extends AiJobBase
     }
 
     /**
+     * 保存する出典。優先順位は、整形結果（2段目）の出典 → 検索結果のリンクをサーバー側で
+     * 開いて作る出典（実際の URL とページの題）→ chunks 由来（題はドメイン名）。
+     * 1段目の答え（prose）は URL を本文に書かないため、2段目の出典は空になりやすく、
+     * その場合は検索結果のリンクから作る（2026-12-11 の作り直し）。
+     * リンクを開く処理の失敗で、研究自体を失敗にはしない。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     * @param  list<array<string, mixed>>  $stageSources
+     * @return list<array{url: string, title: ?string, note: string}>
+     */
+    private function sourceLinks(array $groundingMetadata, array $stageSources, ?string $prose, GroundingSourceResolver $sourceResolver): array
+    {
+        $fromStage = GroundingSources::fromStage($groundingMetadata, $stageSources, $prose);
+
+        if ($fromStage !== []) {
+            return $fromStage;
+        }
+
+        try {
+            $resolved = $sourceResolver->resolve($groundingMetadata);
+
+            if ($resolved !== []) {
+                return $resolved;
+            }
+        } catch (Throwable) {
+            // 出典を作れなくても、研究の保存は続ける
+        }
+
+        return GroundingSources::sources($groundingMetadata, $stageSources, $prose);
+    }
+
+    /**
+     * 進み具合（research_stage）を実行していない状態に戻す。完了・失敗のどちらでも呼ぶ。
+     */
+    private function clearResearchStage(): void
+    {
+        Company::query()->whereKey($this->companyId)->where('user_id', $this->userId)->update(['research_stage' => null]);
+    }
+
+    /**
      * ai_jobs を「失敗」にし、理由コードを error_logs に記録する（4.10 2.2.3。決定27）。
      */
     private function failWithReason(string $reason, string $errorType): void
     {
         $this->markFailed();
         ErrorRecorder::record(new RuntimeException($reason), $errorType, $this->location());
+    }
+
+    /**
+     * 失敗の記録に添える、実際に使ったモデル名（診断用）。
+     * GeminiApiService は呼び出しごとに config('ai.gemini.model') を読み、その値を応答の
+     * model にも入れているため、この値がそのまま実際に使ったモデル名になる。
+     * モデル名は秘密情報ではない（モデル ID は環境変数から読む前提の値。決定2）。
+     */
+    private function modelSuffix(): string
+    {
+        return ' (model: '.config('ai.gemini.model').')';
     }
 
     private function location(): string

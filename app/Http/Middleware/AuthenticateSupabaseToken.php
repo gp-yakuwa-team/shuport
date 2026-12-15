@@ -2,17 +2,20 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Middleware\Concerns\VerifiesSupabaseToken;
 use App\Models\User;
 use App\Support\ProblemDetails;
 use App\Support\Supabase\JwtVerifier;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 class AuthenticateSupabaseToken
 {
+    use VerifiesSupabaseToken;
+
     public function __construct(private JwtVerifier $verifier) {}
 
     /**
@@ -23,15 +26,10 @@ class AuthenticateSupabaseToken
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $token = $request->bearerToken();
-        if ($token === null || $token === '') {
-            return ProblemDetails::response(401, '認証が必要です', $request);
-        }
+        $claims = $this->verifiedClaims($request);
 
-        try {
-            $claims = $this->verifier->verify($token);
-        } catch (Throwable) {
-            return ProblemDetails::response(401, 'トークンが無効です', $request);
+        if ($claims instanceof JsonResponse) {
+            return $claims;
         }
 
         $subject = $claims->sub ?? null;

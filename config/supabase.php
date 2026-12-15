@@ -6,7 +6,7 @@ return [
     'url' => env('SUPABASE_URL'),
 
     // 公開キー。画面の supabase-js がログインとトークンの管理に使う
-    'anon_key' => env('SUPABASE_ANON_KEY'),
+    'anon_key' => env('SUPABASE_PUBLISHABLE_KEY'),
 
     // シークレットキー（sb_secret_ で始まるもの）。
     // サーバー側でのみ使用し、ブラウザには渡さない（基本設計書 v16 6.1）

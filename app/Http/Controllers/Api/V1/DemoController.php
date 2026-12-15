@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\DemoLoginPeriod;
 use App\Support\ProblemDetails;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,18 +23,10 @@ class DemoController extends Controller
     {
         $unavailable = '体験用ログインを利用できません。開催期間を確認してください';
 
-        $startAt = config('shuport.demo_login.start_at');
-        $endAt = config('shuport.demo_login.end_at');
         $email = config('shuport.demo_login.email');
         $password = config('shuport.demo_login.password');
 
-        $now = CarbonImmutable::now('Asia/Tokyo');
-        $inPeriod = is_string($startAt) && $startAt !== ''
-            && is_string($endAt) && $endAt !== ''
-            && $now->greaterThanOrEqualTo(CarbonImmutable::parse($startAt, 'Asia/Tokyo'))
-            && $now->lessThanOrEqualTo(CarbonImmutable::parse($endAt, 'Asia/Tokyo'));
-
-        if (! $inPeriod) {
+        if (! DemoLoginPeriod::isOpen()) {
             return ProblemDetails::response(403, $unavailable, $request);
         }
 

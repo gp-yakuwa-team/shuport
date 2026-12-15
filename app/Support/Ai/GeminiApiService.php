@@ -103,7 +103,7 @@ class GeminiApiService
      *     temperature?: float,
      *     top_p?: float,
      *     max_output_tokens?: int,
-     *     thinking_budget?: int,
+     *     thinking_budget?: ?int,
      * }  $options
      *
      * @throws AiServiceException 呼び出しに失敗したとき。コードは HTTP ステータス（接続の失敗・時間切れは 0）
@@ -122,7 +122,9 @@ class GeminiApiService
             'maxOutputTokens' => $options['max_output_tokens'] ?? null,
         ], fn (mixed $value): bool => $value !== null);
 
-        if (isset($options['thinking_budget'])) {
+        // thinking_budget が null のときは thinkingConfig を送らない。
+        // 指定モデル（gemini-3.5-flash-lite）は thinkingConfig を受け付けず 400 になるため。
+        if (($options['thinking_budget'] ?? null) !== null) {
             $generationConfig['thinkingConfig'] = ['thinkingBudget' => $options['thinking_budget']];
         }
 
@@ -130,7 +132,7 @@ class GeminiApiService
             $schema = $options['json_schema'];
             unset($schema['$schema']);
             $generationConfig['responseMimeType'] = 'application/json';
-            $generationConfig['responseJsonSchema'] = $schema;
+            $generationConfig['responseJsonSchema'] = $this->withoutLengthConstraints($schema);
         }
 
         $body = [
@@ -183,6 +185,30 @@ class GeminiApiService
             $this->tokenCount($response->json('usageMetadata.promptTokenCount')),
             $this->tokenCount($response->json('usageMetadata.candidatesTokenCount')),
         );
+    }
+
+    /**
+     * 送信するスキーマから、長さの制限（文字数・件数・プロパティ数）を取り除く。
+     * 企業研究の整形用スキーマは長さの制限が多く、Gemini が
+     * 「制約の状態数が多すぎる」として 400 を返すため（2026-12-09 に実測で確認）。
+     * 長さの検証そのものは、応答を受けた側の検証（CompanyResearchValidator 等）で行う。
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private function withoutLengthConstraints(array $schema): array
+    {
+        foreach (['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'] as $key) {
+            unset($schema[$key]);
+        }
+
+        foreach ($schema as $key => $value) {
+            if (is_array($value)) {
+                $schema[$key] = $this->withoutLengthConstraints($value);
+            }
+        }
+
+        return $schema;
     }
 
     private function tokenCount(mixed $value): ?int

@@ -66,19 +66,19 @@ ShuPort は就活支援 Web アプリケーション。ES 作成にかかる時�
 
 ### 実装上の決定事項（再追加・変更をしないこと）
 
-- メイン AI のモデルは Gemini 3.5 Flash-Lite（gemini-3.5-flash-lite）。モデル ID はコードに固定せず、環境変数 GEMINI_MODEL から読む（基本設計書 v16 第14章 No.3 の決定）
+- メイン AI のモデルは Gemini 3.5 Flash-Lite（gemini-3.5-flash-lite）。モデル ID はコードに固定せず、環境変数 GEMINI_MODEL から読む（基本設計書 v18 第14章 No.3 の決定）
 - 定時ジョブはコンテナの中で schedule:work を動かして実行する。外部の cron からは動かさない（2026-11-16 のチーム決定）
 - ES 生成の focus_points は API に無い（現行の API定義書 v18 にも無い）。画面・API のどちらにも再追加しない。tone は画面から送らない（2026-11-16 のチーム決定）
 - 保存済み ES の AI 生成は API-13（POST /api/v1/entry-sheets/{entry_sheet_id}/generate）を使う。生成中の再呼び出しには 409 を返す（API定義書 v18 の API-13、2026-11-16 のチーム決定）
-- 新規登録画面に年齢確認のチェックは設けない（基本設計書 v16 第14章 No.1 の決定）
-- レート制限の上限と、上限に達したときのメッセージの文言は、API定義書 v18 第5章と基本設計書 v16 4.5 のとおりとする
+- 新規登録画面に年齢確認のチェックは設けない（基本設計書 v18 第14章 No.1 の決定）
+- レート制限の上限と、上限に達したときのメッセージの文言は、API定義書 v18 第5章と基本設計書 v18 4.5 のとおりとする
 - API の受け口は app/Http/Controllers/Api/V1 に作る（app/Http/Controllers/CompanyController.php は使わない）
 - 画面から呼ぶ API（API-14〜API-35、API-38、API-39）は、詳細設計書 v9 付録A の A.4 に、その API の項目が書かれてから作る。A.4 に無い項目・並び順・エラーを推測で作らない（決定24）
-- 帳票の API-26・API-27 は、使用するライブラリの承認が下りるまで実装しない。API-42（タスク削除）は作らない（受け口のまま 501 を返す）
+- 帳票の API-26 は barryvdh/laravel-dompdf の承認済み（2026-12-04）。API-27 は PhpSpreadsheet の承認が下りるまで実装しない。API-42（タスク削除）は作らない（受け口のまま 501 を返す）
 - 日時：アプリと DB の接続のタイムゾーンは Asia/Tokyo（config/app.php と config/database.php の pgsql に直接書く。APP_TIMEZONE は使わない）。API の日時は +09:00 を付けた ISO 8601、日付だけの項目は YYYY-MM-DD。オフセットのない日時は日本時間として受け取る。Eloquent の既定の JSON（UTC の Z 付き）のまま返さない（決定20）
 - 環境変数：DB の接続は DB_CONNECTION（pgsql）と DB_URL。DATABASE_URL は使わない。env() は config/ の中だけで使う（決定21）
 - 新規登録・パスワード再設定・メールアドレスの変更では、Supabase Auth に戻り先の URL（APP_URL の画面）を渡す（決定22）
-- CSP：script-src は 'self' とリクエストごとの nonce（Vite::useCspNonce()）。Blade に直接書く script には nonce を付ける。onclick などの属性に書く処理と javascript: の URL は使わない。外部の CDN から JS・CSS を読み込まない（決定23。値は基本設計書 v16 10.2 の仮の値）
+- CSP：script-src は 'self' とリクエストごとの nonce（Vite::useCspNonce()）。Blade に直接書く script には nonce を付ける。onclick などの属性に書く処理と javascript: の URL は使わない。外部の CDN から JS・CSS を読み込まない（決定23。値は基本設計書 v18 10.2 の仮の値）
 - 企業の削除は API-41（DELETE /api/v1/companies/{company_id}）。その企業の ES・予定・タスク・採用サイトログイン情報・選考ステータスの履歴も一緒に消える。ES・タスクを単独で消す API は作らない。体験用アカウントは 403。ai_usage_logs は消さない（決定14）
 - 同じ企業の企業研究・最新トピックスの再取得が処理中（未処理・生成中で5分以内）のときに API-09・API-10 が呼ばれたら、新しいジョブを入れず、回数にも数えず、202 で処理中の job_id を返す。メインAIが使えるかと回数制限より先に確かめる（決定25）
 - 202 で受け付けた AI のジョブが失敗したら、ai_jobs を「失敗」にし、理由のコードは error_logs に記録する。API-11 は status だけを返す（決定27）

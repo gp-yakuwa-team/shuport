@@ -42,6 +42,28 @@ class DemoLoginApiTest extends TestCase
             ->assertJsonPath('data.refresh_token', 'refresh-456');
     }
 
+    public function test_login_on_last_day_with_date_only_end(): void
+    {
+        $now = CarbonImmutable::now('Asia/Tokyo');
+
+        config([
+            'shuport.demo_login.start_at' => $now->subDay()->toDateString(),
+            'shuport.demo_login.end_at' => $now->toDateString(),
+            'shuport.demo_login.email' => 'demo@example.com',
+            'shuport.demo_login.password' => 'demo-password',
+            'supabase.url' => 'https://example.supabase.co',
+            'supabase.anon_key' => 'anon-key',
+        ]);
+        Http::fake([
+            'example.supabase.co/*' => Http::response([
+                'access_token' => 'access-123',
+                'refresh_token' => 'refresh-456',
+            ], 200),
+        ]);
+
+        $this->postJson('/api/v1/demo/login')->assertOk();
+    }
+
     public function test_login_outside_period_is_403(): void
     {
         $this->configureWindow(false);

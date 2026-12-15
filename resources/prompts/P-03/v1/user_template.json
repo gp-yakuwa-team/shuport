@@ -1,0 +1,25 @@
+{
+  "es_group_id": "5a3c9e77-1f2d-4c8b-a6d5-9e8f7a6b5c4d",
+  "es_name": "2027年卒 開発エンジニア本選考用ES",
+  "company": {
+    "name": "株式会社サンプル精機",
+    "industry": "IT・ソフトウェア・通信",
+    "business_overview": "",
+    "strengths": [],
+    "job_info_masked": "【募集要項】精密部品の設計・製造..."
+  },
+  "profile": {
+    "self_pr": "...",
+    "gakuchika": "...",
+    "strength": "...",
+    "weakness": "...",
+    "extra_activity": "",
+    "club_circle": "",
+    "hobby_skill": ""
+  },
+  "free_entries": [{"title": "研究活動について", "body": "..."}],
+  "questions": [
+    {"instruction": "志望動機：研究結果がある場合は事業概要・強みと接続。ない場合は企業名・業界・募集要項の範囲のみ。", "question_id": "q_1", "type": "motivation", "question_text": "当社を志望する理由を教えてください。", "max_chars": 400, "min_chars": 320, "tone": "formal"},
+    {"instruction": "自己PR：強み→経験→活かし方の順で。", "question_id": "q_2", "type": "self_pr", "question_text": "自己PRをご記入ください。", "max_chars": 400, "min_chars": 320, "tone": "formal"}
+  ]
+}

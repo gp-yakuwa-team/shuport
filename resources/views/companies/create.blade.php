@@ -5,7 +5,13 @@
 
 @section('content')
     <div class="mx-auto max-w-[880px]">
-        <h1 class="text-[22px] font-bold text-navy">企業追加・AI企業研究</h1>
+        {{-- 「キャンセル」は、ES作成画面の「戻る」と同じ形にして見出しの上へ移した
+             （2026-12-09 の指示。文書の改訂待ち）。No.5 に戻り、入力は保存しない --}}
+        <a href="{{ route('companies.index') }}" class="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-navy">
+            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+            戻る
+        </a>
+        <h1 class="mt-2 text-[22px] font-bold text-navy">企業追加・AI企業研究</h1>
         {{-- No.6（画面詳細設計書「企業追加・ES作成・帳票」v0.2 第3章）。
              業界の候補は API-17、登録は API-07。登録すると企業研究が始まる。
              処理は resources/js/screens/company-create.js --}}
@@ -47,8 +53,7 @@
                 <p id="job-info-error" class="mt-1.5 text-sm text-red-600" hidden></p>
             </div>
             <p id="form-message" class="mt-5 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
-            <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
-                <a href="{{ route('companies.index') }}" class="text-sm font-medium text-brand hover:text-navy">キャンセル</a>
+            <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="submit" name="action" value="register" class="h-11 rounded-lg bg-brand px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-light disabled:cursor-not-allowed disabled:opacity-60">登録</button>
                     <button type="submit" name="action" value="register-and-es" class="h-11 rounded-lg bg-navy px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-60">登録してESを作成</button>
