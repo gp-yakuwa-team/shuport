@@ -530,7 +530,8 @@ export default async function init() {
     async function afterSave(saved, created) {
         await load();
         if (!saved) return;
-        highlight(document.querySelectorAll(`[data-event-id="${CSS.escape(String(saved.id))}"]`));
+        // 予定登録モーダルの form にも data-event-id が付くので、form は強調しない
+        highlight(document.querySelectorAll(`[data-event-id="${CSS.escape(String(saved.id))}"]:not(form)`));
         showToast(created ? '予定を登録しました' : '予定を保存しました');
     }
 
