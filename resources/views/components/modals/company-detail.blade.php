@@ -80,7 +80,9 @@
                     <p id="m1-research-message" hidden class="mt-4 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900"></p>
 
                     <div id="m1-research-body" hidden>
-                        <div class="flex justify-end">
+                        <div class="flex justify-end gap-2">
+                            {{-- 面接準備カード（設計追記案 4.13 v0.1 2.2）。モーダルの上に全面で重ねて出す --}}
+                            <button id="m1-btn-interview-card" type="button" class="rounded-lg bg-navy px-4 py-1 text-white">面接準備カードを表示</button>
                             <button id="m1-btn-research-rerun" type="button" class="rounded-lg border border-navy px-4 py-1 text-navy">再実行</button>
                         </div>
                         <p class="mt-3 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900">AI推定情報・公式情報要確認</p>
@@ -224,6 +226,92 @@
                         <p id="m1-job-message" hidden class="text-sm text-slate-700"></p>
                     </div>
                     <p class="mt-2 text-xs text-slate-500">「企業研究で生成」を押すと企業研究が始まり、生成結果で募集要項も埋まります。手で直して保存することもできます。</p>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    {{-- 面接準備カード（設計追記案 4.13 v0.1 2.1〜2.3）。モーダルの上に全面で重ねて出し、自体は動かさない。
+         中身は API-44（仮）の GET /api/v1/companies/{company_id}/interview-card から取る（resources/js/screens/modals/interview-card.js）。
+         ログイン情報・リンク・自由記入の欄は出さない（設計追記案 2.1）。 --}}
+    <div id="interview-card" hidden role="dialog" aria-modal="true" aria-labelledby="interview-card-heading"
+        class="fixed inset-0 z-60 flex flex-col bg-slate-700/80 p-4">
+        <div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-brand-bg px-6 py-3">
+                <div>
+                    <h2 id="interview-card-heading" class="text-lg font-bold text-navy">
+                        面接準備カード<span id="interview-card-company" class="ml-2 text-sm font-normal text-slate-600"></span>
+                    </h2>
+                    <p class="mt-0.5 text-xs text-slate-600">次の面接までの準備を、この画面だけで確認できます</p>
+                </div>
+                <button id="interview-card-close" type="button" title="閉じる" aria-label="閉じる"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-600">
+                    <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+                </button>
+            </div>
+
+            <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <div id="interview-card-skeleton" class="space-y-3">
+                    <div class="skeleton-bar h-16 w-full"></div>
+                    <div class="skeleton-bar h-10 w-full"></div>
+                    <div class="skeleton-bar h-24 w-full"></div>
+                </div>
+                <p id="interview-card-error" hidden class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"></p>
+
+                {{-- 次の面接（設計追記案 2.2 の2番目） --}}
+                <section id="interview-card-event" hidden aria-labelledby="interview-card-event-heading">
+                    <h3 id="interview-card-event-heading" class="border-l-4 border-brand pl-2 font-bold text-navy">次の面接</h3>
+                    <p id="interview-card-event-empty" hidden class="mt-2 text-sm text-slate-700">次の面接の予定はありません</p>
+                    <div id="interview-card-event-body" class="mt-2 rounded-lg border border-slate-200 px-4 py-3" hidden>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="interview-card-event-type" class="rounded-full bg-brand-bg px-2 py-0.5 text-xs text-navy"></span>
+                            <time id="interview-card-event-time" class="text-sm font-bold text-slate-900"></time>
+                        </div>
+                        <p id="interview-card-event-title" class="mt-1 break-words font-bold text-slate-800"></p>
+                        <p id="interview-card-event-memo" class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600" hidden></p>
+                        <a id="interview-card-event-link" href="#" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block text-sm text-brand underline" hidden>オンライン面接のURLを開く</a>
+                    </div>
+                </section>
+
+                {{-- 選考ステータスと履歴（設計追記案 2.2 の3番目。履歴は直近3件） --}}
+                <section id="interview-card-status" hidden class="mt-5" aria-labelledby="interview-card-status-heading">
+                    <h3 id="interview-card-status-heading" class="border-l-4 border-brand pl-2 font-bold text-navy">選考ステータス</h3>
+                    <p id="interview-card-status-text" class="mt-2 text-slate-800"></p>
+                    <p id="interview-card-status-empty" hidden class="mt-2 text-sm text-slate-700">選考ステータスの履歴はありません</p>
+                    <ol id="interview-card-status-history" class="mt-1 space-y-1"></ol>
+                </section>
+
+                {{-- 企業研究の要点（設計追記案 2.2 の4番目。研究がまだ無いときは、その旨だけ出す） --}}
+                <section id="interview-card-research" hidden class="mt-5" aria-labelledby="interview-card-research-heading">
+                    <h3 id="interview-card-research-heading" class="border-l-4 border-brand pl-2 font-bold text-navy">
+                        企業研究の要点
+                        <span class="ml-1 rounded-full bg-brand-bg px-2 py-0.5 text-xs font-normal text-navy">AI分析情報</span>
+                    </h3>
+                    <p id="interview-card-research-empty" hidden class="mt-2 text-sm text-slate-700">企業研究の結果はまだありません。企業研究タブから確認できます</p>
+                    <div id="interview-card-research-body" hidden>
+                        <p class="mt-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900">AI推定情報・公式情報要確認</p>
+                        <h4 class="mt-4 text-sm font-bold text-slate-600">事業概要</h4>
+                        <div id="interview-card-research-overview" class="mt-1 whitespace-pre-wrap break-words text-slate-700"></div>
+                        <h4 class="mt-4 text-sm font-bold text-slate-600">強み・弱み</h4>
+                        <ul id="interview-card-research-strengths" class="mt-1 list-disc space-y-1 pl-5 text-slate-700"></ul>
+                        <ul id="interview-card-research-weaknesses" class="mt-1 list-disc space-y-1 pl-5 text-slate-700"></ul>
+                        <h4 class="mt-4 text-sm font-bold text-slate-600">選考フロー・選考傾向</h4>
+                        <div id="interview-card-research-flow" class="mt-1 whitespace-pre-wrap break-words text-slate-700"></div>
+                    </div>
+                </section>
+
+                {{-- ES の回答（設計追記案 2.2 の5番目。AI の初案は出さない） --}}
+                <section id="interview-card-es" hidden class="mt-5" aria-labelledby="interview-card-es-heading">
+                    <h3 id="interview-card-es-heading" class="border-l-4 border-brand pl-2 font-bold text-navy">ESの回答</h3>
+                    <p id="interview-card-es-empty" hidden class="mt-2 text-sm text-slate-700">ESは登録されていません</p>
+                    <div id="interview-card-es-body" class="mt-2 space-y-4"></div>
+                </section>
+
+                {{-- 未完了のタスク（設計追記案 2.2 の6番目） --}}
+                <section id="interview-card-tasks" hidden class="mt-5" aria-labelledby="interview-card-tasks-heading">
+                    <h3 id="interview-card-tasks-heading" class="border-l-4 border-brand pl-2 font-bold text-navy">未完了のタスク</h3>
+                    <p id="interview-card-tasks-empty" hidden class="mt-2 text-sm text-slate-700">未完了のタスクはありません</p>
+                    <ul id="interview-card-task-list" class="mt-1 space-y-1"></ul>
                 </section>
             </div>
         </div>

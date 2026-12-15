@@ -210,4 +210,68 @@ class CompanyListPageTest extends TestCase
         // PC では設問の一覧だけをスクロールする（ES の選択・タイトル・「編集する」は固定）
         $response->assertSee('<div id="m1-es-questions" class="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-100 p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">', false);
     }
+
+    public function test_research_tab_has_interview_card_button_and_sheet(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 面接準備カード（設計追記案 4.13 v0.1 2.1）は①企業研究タブの本文の先頭に置き、
+        // カード自体はモーダルの中に全面で重ねる（固定の要素なので、モーダルの外に置かない）
+        $response->assertSeeInOrder([
+            'id="m1-research-body"',
+            'id="m1-btn-interview-card"',
+            '>面接準備カードを表示</button>',
+            'id="m1-btn-research-rerun"',
+        ], false);
+        $response->assertSeeInOrder([
+            'id="modal-company-detail"',
+            'id="interview-card"',
+            'id="interview-card-heading"',
+            'id="interview-card-close"',
+            'id="interview-card-skeleton"',
+            'id="interview-card-error"',
+            'id="interview-card-event"',
+            'id="interview-card-event-empty"',
+            'id="interview-card-event-body"',
+            'id="interview-card-event-type"',
+            'id="interview-card-event-time"',
+            'id="interview-card-event-title"',
+            'id="interview-card-event-memo"',
+            'id="interview-card-event-link"',
+            'id="interview-card-status"',
+            'id="interview-card-status-text"',
+            'id="interview-card-status-history"',
+            'id="interview-card-research"',
+            'id="interview-card-research-overview"',
+            'id="interview-card-research-strengths"',
+            'id="interview-card-research-weaknesses"',
+            'id="interview-card-research-flow"',
+            'id="interview-card-es"',
+            'id="interview-card-es-body"',
+            'id="interview-card-tasks"',
+            'id="interview-card-task-list"',
+        ], false);
+    }
+
+    public function test_interview_card_hides_login_info_and_free_entries(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 設計追記案 2.1：ログイン情報・リンク・自由記入の欄は出さない。
+        // 読むだけの欄なので、カードの中に持たせるのは「次の面接のURLを開く」のリンクだけ
+        $response->assertSeeInOrder([
+            'id="interview-card-event-body"',
+            '<a id="interview-card-event-link"',
+            'id="interview-card-status"',
+        ], false);
+        $response->assertDontSee('id="interview-card-login', false);
+        $response->assertDontSee('id="interview-card-memo-input', false);
+        // 空の状態の文言は初期値を伏せて置き、取得した結果に合わせて出し入れする
+        $response->assertSee('id="interview-card-event-empty" hidden', false);
+        $response->assertSee('id="interview-card-research-empty" hidden', false);
+        $response->assertSee('id="interview-card-es-empty" hidden', false);
+        $response->assertSee('id="interview-card-tasks-empty" hidden', false);
+    }
 }

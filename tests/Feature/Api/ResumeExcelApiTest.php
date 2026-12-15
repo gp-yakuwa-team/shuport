@@ -10,7 +10,9 @@ use Illuminate\Support\Str;
 use Mockery;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -218,6 +220,108 @@ class ResumeExcelApiTest extends TestCase
         $values = $this->allValues($sheet);
         $this->assertContains('学歴', $values);
         $this->assertContains('自己PR', $values);
+    }
+
+    public function test_personal_fields_are_completely_blank(): void
+    {
+        // 学歴・資格・自己PR が無ければ、入っている文字は見出しと注記だけになる
+        $this->assertSame([
+            '履　歴　書', '年　　月　　日現在', '写真欄',
+            'ふりがな', '氏名', '生年月日', '※性別',
+            'ふりがな', '電話番号', '現住所', 'メールアドレス',
+            'ふりがな', '電話番号', '※連絡先',
+            '年', '月', '学歴',
+            '※「性別」欄：記載は任意です。未記載とすることも可能です。',
+            '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。',
+            '年', '月', '免許・資格',
+            '自己PR',
+            '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）',
+        ], $this->allValues($this->fetchSheet()));
+    }
+
+    public function test_prints_on_a4_portrait_with_a_break_after_the_first_page(): void
+    {
+        $sheet = $this->fetchSheet();
+
+        $this->assertSame(PageSetup::PAPERSIZE_A4, $sheet->getPageSetup()->getPaperSize());
+        $this->assertSame(PageSetup::ORIENTATION_PORTRAIT, $sheet->getPageSetup()->getOrientation());
+        $this->assertSame('A1:H'.$sheet->getHighestRow(), $sheet->getPageSetup()->getPrintArea());
+
+        // 改ページは1か所だけで、次の行が2ページ目の最初の見出しになる
+        $breaks = array_keys($sheet->getRowBreaks());
+        $this->assertCount(1, $breaks);
+        $this->assertSame('免許・資格', $sheet->getCell('C'.((int) substr($breaks[0], 1) + 1))->getValue());
+    }
+
+    public function test_education_over_fifteen_lines_continues_on_second_page(): void
+    {
+        // 8校 × 入学・卒業 = 16行
+        $schools = array_map(fn (int $i) => [
+            'school_name' => "第{$i}学校",
+            'department' => '',
+            'enrollment_ym' => '2010-04',
+            'graduation_ym' => '2011-03',
+        ], range(1, 8));
+        $this->putProfile(['academic_background' => json_encode($schools)]);
+
+        $sheet = $this->fetchSheet();
+        $values = $this->allValues($sheet);
+        $this->assertContains('第8学校 入学', $values);
+        $this->assertContains('第8学校 卒業', $values);
+
+        $secondPage = (int) substr(array_keys($sheet->getRowBreaks())[0], 1) + 1;
+        $this->assertSame('学歴（続き）', $sheet->getCell("C{$secondPage}")->getValue());
+        $this->assertSame('第8学校 卒業', $sheet->getCell('C'.($secondPage + 1))->getValue());
+    }
+
+    public function test_education_of_fifteen_lines_has_no_continuation(): void
+    {
+        // 入学年月の無い1校 + 7校 × 入学・卒業 = 15行
+        $schools = array_map(fn (int $i) => [
+            'school_name' => "第{$i}学校",
+            'department' => '',
+            'enrollment_ym' => $i === 1 ? '' : '2010-04',
+            'graduation_ym' => '2011-03',
+        ], range(1, 8));
+        $this->putProfile(['academic_background' => json_encode($schools)]);
+
+        $values = $this->allValues($this->fetchSheet());
+        $this->assertContains('第8学校 卒業', $values);
+        $this->assertNotContains('学歴（続き）', $values);
+    }
+
+    #[DataProvider('longSelfPrs')]
+    public function test_long_self_pr_fits_in_its_row(string $selfPr, int $lines): void
+    {
+        $this->putProfile(['self_pr' => $selfPr]);
+
+        $sheet = $this->fetchSheet();
+        $found = null;
+        foreach ($sheet->getRowIterator() as $row) {
+            if ($sheet->getCell('A'.$row->getRowIndex())->getValue() === $selfPr) {
+                $found = $row->getRowIndex();
+            }
+        }
+        $this->assertNotNull($found);
+
+        $height = $sheet->getRowDimension($found)->getRowHeight();
+        $fontSize = $sheet->getStyle("A{$found}")->getFont()->getSize();
+        $this->assertTrue($sheet->getStyle("A{$found}")->getAlignment()->getWrapText());
+        // Excel の行の高さの上限（409pt）の中に、全部の行が入る
+        $this->assertLessThanOrEqual(409, $height);
+        $this->assertLessThanOrEqual($height, $lines * $fontSize * 1.3);
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function longSelfPrs(): array
+    {
+        return [
+            // 9pt で1行 49字ほど → 21行
+            '1,000字' => [str_repeat('あ', 1000), 21],
+            '改行が多い1,000字以内' => [implode("\n", array_fill(0, 45, '・粘り強く取り組みました')), 45],
+        ];
     }
 
     public function test_excel_requires_authentication(): void
