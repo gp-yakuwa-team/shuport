@@ -395,10 +395,11 @@ export default async function init() {
 
             // AI の初案（最大文字数の判定対象にしない。v0.4 4.3）
             // 形は回答欄にそろえる（見出し・枠の形・文字数の位置）。色は青のままにして、入力欄と見分ける
+            // 高さは回答欄に合わせ、長い初案は回答欄と同じく枠の中でスクロールする。右下をつまんで高さを変えられる
             const draftBox = el('div', 'flex flex-col');
             draftBox.append(el('p', 'block text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
             const draftBodyClass =
-                'mt-2 block min-h-[9.875rem] w-full flex-1 whitespace-pre-wrap break-words rounded-lg border border-blue-100 bg-brand-bg px-3.5 py-2.5 text-sm leading-relaxed';
+                'mt-2 block h-[9.875rem] w-full resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-blue-100 bg-brand-bg px-3.5 py-2.5 text-sm leading-relaxed';
             // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）。初案が無いときは 0 を出す
             const draftCount = el('p', 'mt-2 text-xs text-slate-500');
             const updateDraftCount = () => {

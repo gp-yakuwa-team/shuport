@@ -369,9 +369,10 @@ export default async function init() {
                 });
 
                 const eventsRow = laneEnds.length + 2;
-                dates.forEach((dateStr) => {
+                dates.forEach((dateStr, index) => {
                     const cell = el('div', null, { class: 'calendar-month-events' });
                     cell.style.gridRow = String(eventsRow);
+                    cell.style.gridColumn = String(index + 1);
                     weekGrid.append(cell);
                     cellsByDate.set(dateStr, cell);
                 });
