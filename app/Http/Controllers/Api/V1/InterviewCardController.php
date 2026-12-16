@@ -85,7 +85,8 @@ class InterviewCardController extends Controller
             ->map(fn (EntrySheet $sheet): array => [
                 'id' => $sheet->id,
                 'title' => $sheet->title,
-                'questions' => $sheet->answers->map(fn (EsAnswer $answer): array => [
+                // answers の並びは sort_order の昇順（EntrySheet::answers）。設問の番号どおりに出す
+                'questions' => $sheet->answers->sortBy('sort_order')->values()->map(fn (EsAnswer $answer): array => [
                     'id' => $answer->id,
                     'type' => array_flip(EsAnswer::ITEM_TYPES)[$answer->item_type] ?? 'free',
                     'question' => $answer->question,

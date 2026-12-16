@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuthenticateSupabaseToken;
 use App\Http\Middleware\EnsureNotDemoUser;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyLineSignature;
 use App\Http\Middleware\VerifySupabaseSession;
 use App\Support\ErrorRecorder;
@@ -22,6 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Render のプロキシの背後で動くため、転送ヘッダー（X-Forwarded-Proto 等）を信頼する。
         // 信頼しないと https のページから http のアセット URL が生成され、ブラウザに遮断される。
         $middleware->trustProxies(at: '*');
+
+        // 全ページの応答にセキュリティヘッダーを付ける（3.4 セキュリティ設計 9-1・9-4・9-5）
+        $middleware->web(append: [
+            SecurityHeaders::class,
+        ]);
 
         $middleware->alias([
             // Supabase の JWT を検証する認証ガード（B4）

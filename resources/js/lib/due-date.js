@@ -26,6 +26,12 @@ export function dateLabel(dateStr) {
     return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日(${WEEKDAYS[date.getUTCDay()]})`;
 }
 
+// 月・日・曜日に分けた形（「2/1（月）」のように、画面側で組み立てるときに使う）。日付だけの値（YYYY-MM-DD）を渡す
+export function dateParts(dateStr) {
+    const date = new Date(toUtc(dateStr.slice(0, 10)));
+    return { month: date.getUTCMonth() + 1, day: date.getUTCDate(), weekday: WEEKDAYS[date.getUTCDay()] };
+}
+
 // 期限までの日数（今日が 0、過ぎていればマイナス）
 export const daysLeft = (dateStr, today = todayJst()) => Math.round((toUtc(dateStr) - toUtc(today)) / DAY_MS);
 
