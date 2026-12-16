@@ -47,6 +47,15 @@ function el(tag, text, attrs = {}) {
     return node;
 }
 
+// 1行に収まらないタイトル・企業名。CSS（truncate）で1行に切り、超えた分は「…」。
+// 全文は title 属性に入れて、マウスを乗せると読めるようにする（長いときだけ）
+function elClipped(tag, text, className) {
+    const value = text ?? '';
+    const node = el(tag, value, { class: className });
+    if (value.length > CLIP_TITLE_LENGTH) node.title = value;
+    return node;
+}
+
 export default async function init() {
     // 本体（API-14）は /me を待たずに描く。バナーは両方そろった時点で出す
     let me = null;
@@ -78,7 +87,6 @@ export default async function init() {
     showBannerIfReady();
 
     renderUpcoming(data.upcoming_events ?? []);
-    renderDueSoon(data.due_soon ?? []);
     renderStatusCounts(data.selection_status_counts ?? {});
     renderOpenTasks(data.incomplete_tasks ?? []);
 
@@ -102,6 +110,8 @@ const MESSAGES = {
 const POLL_INTERVAL_MS = 3000;
 const POLL_MAX_TIMES = 20; // 約1分。終わらなければ、一覧だけで表示する
 const RECREATE_MAX_TIMES = 2; // 1日2回まで（サーバー側の上限と同じ。超過は 429）
+// 1行に収まらないタイトル・企業名とみなす長さ（全角で約2行。短いものには title を付けない）
+const CLIP_TITLE_LENGTH = 24;
 const KIND_LABELS = { task: 'タスク', event: '予定' };
 const GROUP_LABELS = { overdue: '期限切れ', es_deadline: 'ES締切', interview: '面接' };
 
@@ -156,12 +166,16 @@ function initTodayPriorities() {
             const row = el('li', null, { class: 'py-2.5' });
             const link = el('a', null, {
                 href: fallbackHref(item),
-                class: 'grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800',
+                class: 'grid min-w-0 grid-cols-[112px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800',
             });
-            link.append(el('span', dueText(item), { class: 'font-bold' }));
+            // 期限は1行に固定する（「期限切れ 12/10（木）」の折り返しで、行ごとに高さが変わらないように）
+            link.append(el('span', dueText(item), { class: 'whitespace-nowrap font-bold' }));
             const label = GROUP_LABELS[item.group] ?? KIND_LABELS[item.kind] ?? '';
-            const title = el('span', null, { class: 'truncate font-bold' });
-            title.append(el('span', label, { class: 'mr-1.5 rounded bg-brand-bg px-1.5 py-0.5 text-xs text-navy' }), item.title);
+            const title = el('span', null, { class: 'flex min-w-0 items-center font-bold' });
+            title.append(
+                el('span', label, { class: 'mr-1.5 shrink-0 rounded bg-brand-bg px-1.5 py-0.5 text-xs text-navy' }),
+                elClipped('span', item.title, 'truncate'),
+            );
             link.append(title);
             row.append(link);
             fallback.append(row);
@@ -176,7 +190,7 @@ function initTodayPriorities() {
             const head = el('div', null, { class: 'flex items-start gap-2' });
             head.append(
                 el('span', `${index + 1}`, { class: 'flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-navy text-xs font-bold text-white' }),
-                el('span', s.title ?? '（対象の名前を取得できませんでした）', { class: 'min-w-0 flex-1 break-words font-bold text-slate-800' }),
+                elClipped('span', s.title ?? '（対象の名前を取得できませんでした）', 'min-w-0 flex-1 truncate font-bold text-slate-800'),
             );
             item.append(head, el('p', s.reason, { class: 'mt-1 pl-7 text-xs text-slate-600' }));
             aiList.append(item);
@@ -284,43 +298,15 @@ function renderUpcoming(events) {
     events.forEach((event) => {
         const p = jstParts(event.start_at);
         const item = el('li', null, { class: 'py-2.5' });
-        const link = el('a', null, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'grid grid-cols-[64px_42px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
+        const link = el('a', null, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'grid min-w-0 grid-cols-[64px_42px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
         link.append(
             el('span', `${p.month}/${p.day}（${p.weekday}）`, { class: 'font-bold text-navy' }),
             el('span', `${p.hour}:${p.minute}`, { class: 'text-xs text-slate-500' }),
-            el('span', event.title, { class: 'truncate font-bold' }),
+            elClipped('span', event.title, 'truncate font-bold'),
         );
-        if (event.company_name) link.append(el('span', event.company_name, { class: 'col-start-3 truncate text-xs text-slate-500' }));
+        if (event.company_name) link.append(elClipped('span', event.company_name, 'col-start-3 truncate text-xs text-slate-500'));
         item.append(link);
         list.append(item);
-    });
-    section.append(list);
-}
-
-// 締切が近いもの（ES締切の予定とタスクを混ぜて期限の近い順。最大10件は API-14 側）
-function renderDueSoon(items) {
-    const section = document.getElementById('near-deadlines');
-    section.querySelector('[data-dashboard-loading]')?.remove();
-    section.setAttribute('aria-busy', 'false');
-    if (items.length === 0) {
-        section.append(el('p', '3日以内の締切はありません', { class: 'mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500' }));
-        return;
-    }
-    const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
-    items.forEach((item) => {
-        const d = dateParts(item.due_at);
-        const kind = item.kind === 'event' ? 'ES締切' : 'タスク';
-        const href = item.kind === 'event' ? `/calendar?date=${item.due_at}` : '/tasks';
-        const row = el('li', null, { class: 'py-2.5' });
-        const link = el('a', null, { href, class: 'grid grid-cols-[64px_52px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' });
-        link.append(
-            el('span', `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
-            el('span', kind, { class: 'text-xs font-bold' }),
-            el('span', item.title, { class: 'truncate font-bold' }),
-        );
-        if (item.company_name) link.append(el('span', item.company_name, { class: 'col-start-3 truncate text-xs text-red-400' }));
-        row.append(link);
-        list.append(row);
     });
     section.append(list);
 }
@@ -360,12 +346,12 @@ function renderOpenTasks(tasks) {
         const d = dateParts(task.due_date);
         const overdue = task.due_date < today;
         const row = el('li', null, { class: 'py-2.5' });
-        const link = el('a', null, { href: '/tasks', class: overdue ? 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' : 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
+        const link = el('a', null, { href: '/tasks', class: overdue ? 'grid min-w-0 grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' : 'grid min-w-0 grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
         link.append(
             el('span', overdue ? '期限切れ' : `${d.month}/${d.day}（${d.weekday}）`, { class: 'font-bold' }),
-            el('span', task.title, { class: 'truncate font-bold' }),
+            elClipped('span', task.title, 'truncate font-bold'),
         );
-        if (task.company_name) link.append(el('span', task.company_name, { class: 'col-start-2 truncate text-xs text-slate-500' }));
+        if (task.company_name) link.append(elClipped('span', task.company_name, 'col-start-2 truncate text-xs text-slate-500'));
         row.append(link);
         list.append(row);
     });

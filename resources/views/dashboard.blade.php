@@ -17,32 +17,6 @@
             今月のLINE通知は上限に達したため停止しています。予定と締切はWeb画面で確認してください
         </div>
 
-        <div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-            <section id="upcoming-events" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-base font-bold text-slate-800">直近7日間の予定</h2>
-                    <a href="{{ route('calendar') }}" class="text-xs font-bold text-slate-500 hover:text-brand">カレンダー</a>
-                </div>
-                <div data-dashboard-loading class="mt-4 space-y-3">
-                    <div class="skeleton-bar h-10 w-full"></div>
-                    <div class="skeleton-bar h-10 w-full"></div>
-                    <div class="skeleton-bar h-10 w-4/5"></div>
-                </div>
-            </section>
-
-            <section id="near-deadlines" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-base font-bold text-slate-800">締切が近いもの</h2>
-                    <a href="{{ route('tasks.index') }}" class="text-xs font-bold text-slate-500 hover:text-brand">タスク一覧</a>
-                </div>
-                <div data-dashboard-loading class="mt-4 space-y-3">
-                    <div class="skeleton-bar h-10 w-full"></div>
-                    <div class="skeleton-bar h-10 w-full"></div>
-                    <div class="skeleton-bar h-10 w-3/5"></div>
-                </div>
-            </section>
-        </div>
-
         <section id="status-counts" class="mt-5 rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
             <div class="flex items-center justify-between">
                 <h2 class="text-base font-bold text-slate-800">選考ステータス別の企業数</h2>
@@ -54,18 +28,6 @@
                         <div class="skeleton-bar mt-4 h-5 w-10"></div>
                     </div>
                 @endfor
-            </div>
-        </section>
-
-        <section id="open-tasks" class="mt-5 min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
-            <div class="flex items-center justify-between">
-                <h2 class="text-base font-bold text-slate-800">未完了タスク</h2>
-                <a href="{{ route('tasks.index') }}" class="text-xs font-bold text-slate-500 hover:text-brand">タスク一覧</a>
-            </div>
-            <div data-dashboard-loading class="mt-4 space-y-3">
-                <div class="skeleton-bar h-10 w-full"></div>
-                <div class="skeleton-bar h-10 w-full"></div>
-                <div class="skeleton-bar h-10 w-4/5"></div>
             </div>
         </section>
 
@@ -101,5 +63,31 @@
                 <ul id="today-priorities-fallback" class="mt-1 divide-y divide-slate-100"></ul>
             </div>
         </section>
+
+        <div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+            <section id="upcoming-events" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-bold text-slate-800">直近7日間の予定</h2>
+                    <a href="{{ route('calendar') }}" class="text-xs font-bold text-slate-500 hover:text-brand">カレンダー</a>
+                </div>
+                <div data-dashboard-loading class="mt-4 space-y-3">
+                    <div class="skeleton-bar h-10 w-full"></div>
+                    <div class="skeleton-bar h-10 w-full"></div>
+                    <div class="skeleton-bar h-10 w-4/5"></div>
+                </div>
+            </section>
+
+            <section id="open-tasks" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-bold text-slate-800">未完了タスク</h2>
+                    <a href="{{ route('tasks.index') }}" class="text-xs font-bold text-slate-500 hover:text-brand">タスク一覧</a>
+                </div>
+                <div data-dashboard-loading class="mt-4 space-y-3">
+                    <div class="skeleton-bar h-10 w-full"></div>
+                    <div class="skeleton-bar h-10 w-full"></div>
+                    <div class="skeleton-bar h-10 w-4/5"></div>
+                </div>
+            </section>
+        </div>
     </div>
 @endsection

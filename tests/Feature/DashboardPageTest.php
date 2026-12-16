@@ -24,12 +24,10 @@ class DashboardPageTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('<title>ダッシュボード - ShuPort</title>', false);
-        // 既にある4つのカードのあとに置く（画面詳細設計書 v0.3 7章・設計追記案 1.2）
+        // 2026-12-16 の指示の並び（選考ステータス別の企業数 → 今日やること → 直近7日間の予定｜未完了タスク）。
+        // 画面詳細設計書 v0.3 7章の並びは、瀧下側で改訂する
         $response->assertSeeInOrder([
-            'id="upcoming-events"',
-            'id="near-deadlines"',
             'id="status-counts"',
-            'id="open-tasks"',
             'id="today-priorities"',
             'id="today-priorities-heading"',
             '>今日やること</h2>',
@@ -43,7 +41,32 @@ class DashboardPageTest extends TestCase
             'id="today-priorities-ai-message"',
             'id="today-priorities-ai-list"',
             'id="today-priorities-fallback"',
+            'id="upcoming-events"',
+            'id="open-tasks"',
         ], false);
+    }
+
+    public function test_near_deadlines_card_is_removed(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        // 「締切が近いもの」の中身は「今日やること」と重なるため、2026-12-16 の指示で消した
+        $response->assertDontSee('id="near-deadlines"', false);
+        $response->assertDontSee('締切が近いもの');
+    }
+
+    public function test_upcoming_events_and_open_tasks_are_side_by_side(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        // 直近7日間の予定と未完了タスクは、同じ横並びの枠（lg:grid-cols-2）に入れる。
+        // 枠の中に、ほかの section を入れない
+        $pattern = '#<div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">(.*?)\n        </div>#s';
+        $this->assertSame(1, preg_match($pattern, $response->getContent(), $matches), '横並びの枠が1つあること');
+        preg_match_all('/<section id="([a-z-]+)"/', $matches[1], $ids);
+        $this->assertSame(['upcoming-events', 'open-tasks'], $ids[1]);
     }
 
     public function test_today_priorities_card_is_empty_until_script_fills_it(): void
