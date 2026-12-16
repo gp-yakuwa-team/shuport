@@ -15,7 +15,6 @@ const MAX_EDUCATIONS = 10;
 const MIN_MONTH_YEAR = 1900;
 const MAX_MONTH_YEAR = 2100;
 const TEXTAREA_AUTO_GROW_LIMIT = 500;
-const EDUCATION_TYPES = ['入学', '卒業', '卒業見込み', '中退'];
 const QUALIFICATION_STATUSES = ['合格', '認定', '取得', 'その他'];
 
 const INPUT_CLS =
@@ -25,13 +24,10 @@ const MONTH_CONTROL_CLS =
 const TEXTAREA_CLS =
     'mt-space-2 block w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring';
 const ROW_CLS = 'grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2';
-const COPY_BUTTON_CLS =
-    'flex h-space-8 w-space-8 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
 const autoResizeTextareas = new WeakSet();
 const textareaMaxHeightCache = new WeakMap();
 const monthPickerSync = new WeakMap();
 
-let copyFieldId = 0;
 let selectFieldId = 0;
 
 function el(tag, attrs = {}) {
@@ -98,94 +94,6 @@ function initializeTextareaAutoResize(textarea) {
     autoResizeTextareas.add(textarea);
     textarea.addEventListener('input', () => resizeTextarea(textarea));
     resizeTextarea(textarea);
-}
-
-function createCopyIcon() {
-    const namespace = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(namespace, 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '2.2');
-    icon.setAttribute('stroke-linecap', 'square');
-    icon.setAttribute('stroke-linejoin', 'miter');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('focusable', 'false');
-    icon.classList.add('h-6', 'w-6');
-    const path = document.createElementNS(namespace, 'path');
-    path.setAttribute(
-        'd',
-        'M11 2h6l4 4v9a2 2 0 0 1-2 2h-2M17 2v4h4M5 7h7l4 4v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0v4h4',
-    );
-    icon.append(path);
-    return icon;
-}
-
-function createCheckIcon() {
-    const namespace = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(namespace, 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '2.5');
-    icon.setAttribute('stroke-linecap', 'round');
-    icon.setAttribute('stroke-linejoin', 'round');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('focusable', 'false');
-    icon.classList.add('h-6', 'w-6', 'text-text-primary');
-    const path = document.createElementNS(namespace, 'path');
-    path.setAttribute('d', 'M5 12.5 10 17.5 20 7');
-    icon.append(path);
-    return icon;
-}
-
-function bindCopyButton(button, input) {
-    if (button.dataset.copyBound) return;
-    button.dataset.copyBound = 'true';
-    button.append(createCopyIcon());
-    const status = el('span', { class: 'sr-only', role: 'status' });
-    button.after(status);
-    let resetTimer;
-
-    button.addEventListener('click', async () => {
-        window.clearTimeout(resetTimer);
-        try {
-            await navigator.clipboard.writeText(input.value);
-            status.textContent = '入力内容をコピーしました';
-            button.title = 'コピーしました';
-            button.replaceChildren(createCheckIcon());
-            resetTimer = window.setTimeout(() => {
-                button.replaceChildren(createCopyIcon());
-                button.removeAttribute('title');
-            }, 1500);
-        } catch {
-            status.textContent = '入力内容をコピーできませんでした';
-            button.title = 'コピーできませんでした';
-            button.replaceChildren(createCopyIcon());
-            resetTimer = window.setTimeout(() => {
-                button.removeAttribute('title');
-            }, 2000);
-        }
-    });
-}
-
-function initializeStaticCopyButtons() {
-    document.querySelectorAll('[data-copy-target]').forEach((button) => {
-        const input = document.getElementById(button.dataset.copyTarget);
-        if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
-            bindCopyButton(button, input);
-        }
-    });
-}
-
-function createCopyButton(input, labelText) {
-    const isTextarea = input.tagName === 'TEXTAREA';
-    const button = el('button', {
-        type: 'button',
-        'aria-label': `${labelText}をコピー`,
-        class: `${COPY_BUTTON_CLS} ${isTextarea ? '' : 'absolute right-0 top-1/2 -translate-y-1/2'}`,
-    });
-    return button;
 }
 
 function createEditableCombobox(
@@ -665,35 +573,16 @@ function labeledInput(labelText, input, { preferBelow = false } = {}) {
         return wrap;
     }
 
-    const isCopyable = input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
-    if (isCopyable) {
-        const inputId = input.id || `mypage-copy-field-${++copyFieldId}`;
-        input.id = inputId;
-        label.setAttribute('for', inputId);
-        label.textContent = labelText;
-        input.classList.remove('mt-space-2', 'px-space-3');
-        input.classList.add('pl-space-3', input.tagName === 'TEXTAREA' ? 'pr-space-3' : 'pr-space-8');
-        const fieldHeader = el('div');
-        fieldHeader.append(label);
-        const button = createCopyButton(input, labelText);
-        const isTextarea = input.tagName === 'TEXTAREA';
-        const control = el('div', { class: isTextarea ? 'mt-space-2' : 'relative mt-space-2' });
-        if (isTextarea) {
-            fieldHeader.classList.add('flex', 'items-start', 'justify-between', 'gap-space-2');
-            fieldHeader.append(button);
-            control.append(input);
-        } else {
-            control.append(input, button);
-        }
-        bindCopyButton(button, input);
-        wrap.append(fieldHeader, control);
-        if (isTextarea) {
-            initializeTextareaAutoResize(input);
-        }
-    } else {
-        label.append(document.createTextNode(labelText), input);
-        wrap.append(label);
+    const inputId = input.id || `mypage-field-${++selectFieldId}`;
+    input.id = inputId;
+    label.setAttribute('for', inputId);
+    label.textContent = labelText;
+    wrap.append(label, input);
+
+    if (input.tagName === 'TEXTAREA') {
+        initializeTextareaAutoResize(input);
     }
+
     return wrap;
 }
 
@@ -736,17 +625,6 @@ export function initializeEducationRows(educations) {
     if (!educationRows) {
         const educationBox = document.getElementById('educations');
         initializeMonthPickers(educationBox);
-        const initialTypeSelect = educationBox.querySelector('select[data-field="education_type"]');
-        if (initialTypeSelect) {
-            const educationType = createEditableCombobox(
-                EDUCATION_TYPES,
-                '学歴の区分',
-                initialTypeSelect.value,
-                { placeholder: '選択してください', readOnly: true },
-            );
-            educationType.input.dataset.field = 'education_type';
-            initialTypeSelect.replaceWith(educationType.control);
-        }
 
         function updateEducationButtons() {
             const rows = [...educationBox.querySelectorAll('.education-row')];
@@ -805,23 +683,15 @@ export function initializeEducationRows(educations) {
             const enrollment = el('input', { type: 'month', class: INPUT_CLS });
             enrollment.value = item.enrollment_ym ?? '';
             enrollment.dataset.field = 'enrollment_ym';
-            const graduation = el('input', { type: 'hidden' });
+            const graduation = el('input', { type: 'month', class: INPUT_CLS });
             graduation.value = item.graduation_ym ?? '';
             graduation.dataset.field = 'graduation_ym';
-            const educationType = createEditableCombobox(
-                EDUCATION_TYPES,
-                '学歴の区分',
-                '',
-                { placeholder: '選択してください', readOnly: true },
-            );
-            educationType.input.dataset.field = 'education_type';
             const remove = profileRemoveButton(() => removeEducationRow(row), 'この学歴を削除');
             row.append(
                 labeledInput('学校名', school),
                 labeledInput('学部・学科', department),
-                labeledInput('年月', enrollment),
-                labeledCombobox('区分', educationType),
-                graduation,
+                labeledInput('入学年月', enrollment),
+                labeledInput('卒業・卒業見込年月', graduation),
                 remove,
             );
             educationBox.append(row);
@@ -861,6 +731,7 @@ export function initializeEducationRows(educations) {
 export function initializeQualifications(qualifications, hasQualifications) {
     if (!qualificationsState) {
         const qualificationBox = document.getElementById('qualifications');
+        const yesQualifications = document.getElementById('has-qual-yes');
         const noQualifications = document.getElementById('has-qual-no');
         initializeMonthPickers(qualificationBox, { preferBelow: true });
 
@@ -929,9 +800,11 @@ export function initializeQualifications(qualifications, hasQualifications) {
         document.getElementById('btn-add-qualification').addEventListener('click', () => {
             addQualificationRow();
         });
-        noQualifications.addEventListener('change', () => {
-            qualificationChoiceTouched = true;
-            applyQualificationState();
+        [yesQualifications, noQualifications].forEach((radio) => {
+            radio.addEventListener('change', () => {
+                qualificationChoiceTouched = true;
+                applyQualificationState();
+            });
         });
         applyQualificationState();
 
@@ -948,6 +821,7 @@ export function initializeQualifications(qualifications, hasQualifications) {
                         addQualificationRow(item);
                     }
                 });
+                yesQualifications.checked = hasQualification === true;
                 noQualifications.checked = hasQualification === false;
                 qualificationChoiceTouched = false;
                 applyQualificationState();
@@ -963,7 +837,6 @@ export function initializeQualifications(qualifications, hasQualifications) {
 }
 
 export function initializeProfileTabs() {
-    initializeStaticCopyButtons();
     document.querySelectorAll('#profile-form textarea').forEach(initializeTextareaAutoResize);
 
     const requiredTab = document.getElementById('tab-required');
@@ -1184,16 +1057,6 @@ export default async function init() {
                 enrollment_ym: row.enrollment_ym || null,
                 graduation_ym: row.graduation_ym || null,
             }));
-        const hasInvalidEducationType = [...educationBox.querySelectorAll('.education-row')]
-            .some((row) => {
-                const value = row.querySelector('[data-field="education_type"]').value.trim();
-                return value !== '' && !EDUCATION_TYPES.includes(value);
-            });
-        if (hasInvalidEducationType) {
-            showError('区分は候補から選択してください');
-            return;
-        }
-
         let qualificationRows = [...qualificationBox.querySelectorAll('.qualification-row')]
             .map((row) => valuesFromRow(row, ['name', 'acquired_ym']));
         const hasQualificationInput = qualificationRows.some(

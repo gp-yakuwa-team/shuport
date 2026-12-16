@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\Company;
 use App\Support\Supabase\JwtVerifier;
