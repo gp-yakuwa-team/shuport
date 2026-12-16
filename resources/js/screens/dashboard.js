@@ -1,6 +1,6 @@
 import { api } from '../lib/api.js';
 import { SELECTION_STATUSES } from '../lib/constants.js';
-import { dateLabel } from '../lib/due-date.js';
+import { dateParts } from '../lib/due-date.js';
 
 // No.3 ホーム（ダッシュボード）（画面詳細設計書「認証・ホーム・設定」v0.3 7章）。
 // データは API-14（/api/v1/dashboard）と API-35（/api/v1/me）で取る（決定13）。
@@ -141,7 +141,7 @@ function initTodayPriorities() {
     // 一覧の期限の表示。期限切れのタスクと、3日以内（表示の対象期間のすべて）は赤にする（ui-ux-rules 2-1）
     function dueText(item) {
         if (item.kind === 'task') {
-            const d = dateLabel(item.due);
+            const d = dateParts(item.due);
             return item.group === 'overdue' ? `期限切れ ${d.month}/${d.day}（${d.weekday}）` : `${d.month}/${d.day}（${d.weekday}）`;
         }
         const p = jstParts(item.due);
@@ -308,7 +308,7 @@ function renderDueSoon(items) {
     }
     const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
     items.forEach((item) => {
-        const d = dateLabel(item.due_at);
+        const d = dateParts(item.due_at);
         const kind = item.kind === 'event' ? 'ES締切' : 'タスク';
         const href = item.kind === 'event' ? `/calendar?date=${item.due_at}` : '/tasks';
         const row = el('li', null, { class: 'py-2.5' });
@@ -357,7 +357,7 @@ function renderOpenTasks(tasks) {
     const today = todayJst();
     const list = el('ul', null, { class: 'mt-3 divide-y divide-slate-100' });
     tasks.forEach((task) => {
-        const d = dateLabel(task.due_date);
+        const d = dateParts(task.due_date);
         const overdue = task.due_date < today;
         const row = el('li', null, { class: 'py-2.5' });
         const link = el('a', null, { href: '/tasks', class: overdue ? 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-red-700 hover:text-red-800' : 'grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-sm text-slate-700 hover:text-brand' });
