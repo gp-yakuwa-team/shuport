@@ -305,15 +305,15 @@ export default async function init() {
         if (button) openCompanyDetail(button.dataset.detail);
     });
 
-    // ---- 企業の削除（API-41。2026-12-11 の指示で一覧からもできるようにした。文書の改訂待ち） ----
+    // ---- 企業の削除（API-41）。一覧の行のゴミ箱からだけ削除する（2026-12-11 の指示・2026年12月15日 決定。文書の改訂待ち） ----
 
     tbody.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-delete]');
         const company = button && companies.find((item) => item.id === button.dataset.delete);
         if (!company) return;
 
-        // 文言は基本設計書 4.5 No.41（M1 の「企業を削除」と同じ）。一覧では行を押し間違えやすいため、企業名を添える
-        if (!confirm(`「${company.company_name}」\n\nこの企業を削除すると、ES・予定・タスクも削除されます。元に戻せません。削除しますか`)) return;
+        // 確認はアプリのダイアログで出す（企業名と、一緒に消えるものを明記する。2026年12月15日 決定）
+        if (!(await confirmDelete(company.company_name))) return;
 
         button.disabled = true;
         try {
@@ -338,18 +338,31 @@ export default async function init() {
         (rest[Math.min(Math.max(index, 0), rest.length - 1)] ?? search).focus();
     });
 
+    // 削除する前の確認（ui-ux-rules 1-1。2026年12月15日 決定）。「削除」を押したときだけ true を返す。
+    // 「キャンセル」と Esc キーでは false（Esc キーでは returnValue が変わらないので、開く前に空にしておく）
+    const deleteDialog = document.getElementById('company-delete-dialog');
+    function confirmDelete(name) {
+        document.getElementById('company-delete-name').textContent = name;
+        deleteDialog.returnValue = '';
+        deleteDialog.showModal();
+        return new Promise((resolve) => {
+            deleteDialog.addEventListener('close', () => resolve(deleteDialog.returnValue === 'delete'), { once: true });
+        });
+    }
+
     let toastTimer;
     function showToast(name) {
         const toast = document.getElementById('company-toast');
         document.getElementById('company-toast-name').textContent = `「${name}`;
         toast.hidden = false;
         clearTimeout(toastTimer);
+        // 約3秒で消す（2026年12月15日 決定で5秒から短くした。秒数は仮）
         toastTimer = setTimeout(() => {
             toast.hidden = true;
-        }, 5000);
+        }, 3000);
     }
 
-    // 体験用アカウントには削除のボタンを出さない（決定14。API-41 は 403）。分からないときは M1 と同じく出す
+    // 体験用アカウントには削除のボタンを出さない（決定14。API-41 は 403）。分からないときは出す
     api('/api/v1/me')
         .catch(() => null)
         .then((me) => table.toggleAttribute('data-can-delete', !me?.is_demo));

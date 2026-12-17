@@ -25,7 +25,8 @@ class EntrySheetPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('<title>ES作成 - ShuPort</title>', false);
         $response->assertSee('text-navy">ES作成</h1>', false);
-        $response->assertSee('<a href="'.route('companies.index').'"', false);
+        // 見出しの上の「戻る」は置かない（2026-12-15 の指示）
+        $response->assertDontSee('戻る');
         $response->assertSeeInOrder([
             '対象企業',
             'id="es-company-input" type="text" role="combobox"',

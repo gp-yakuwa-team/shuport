@@ -121,10 +121,37 @@
         </section>
     </div>
 
-    {{-- 企業を削除したときの通知。しばらくすると消える --}}
+    {{-- 企業を削除したときの通知。約3秒で消える（2026年12月15日 決定で5秒から短くした。秒数は仮） --}}
     <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
         <p id="company-toast" class="flex max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden><span id="company-toast-name" class="truncate"></span><span class="shrink-0">」を削除しました</span></p>
     </div>
+
+    {{-- 企業を削除する前の確認（ui-ux-rules 1-1。2026年12月15日 決定）。開くのは resources/js/screens/companies.js の confirmDelete。
+         何を削除するか（企業名と、一緒に消えるもの）を明記する。開いたときは「キャンセル」を選んだ状態にする。
+         Esc キーと「キャンセル」で閉じる（form method="dialog" のボタンは、押すとダイアログを閉じて value を returnValue に入れる） --}}
+    <dialog id="company-delete-dialog" aria-labelledby="company-delete-title" aria-describedby="company-delete-desc"
+        class="m-auto w-[440px] max-w-[calc(100%-2rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/45">
+        <div class="flex items-start gap-3.5">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
+                <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+            </span>
+            <div class="min-w-0">
+                <h2 id="company-delete-title" class="text-lg font-bold">「<span id="company-delete-name"></span>」を削除しますか？</h2>
+                <p id="company-delete-desc" class="mt-1 text-sm text-slate-700">次のデータも一緒に削除されます。元に戻せません。</p>
+            </div>
+        </div>
+        <ul class="mt-4 list-disc space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 py-3 pr-4 pl-9 text-sm text-slate-700">
+            <li>ES（この企業で作ったESすべて）</li>
+            <li>予定（ES締切を含む）</li>
+            <li>タスク</li>
+            <li>採用サイトログイン情報</li>
+            <li>選考ステータスの履歴</li>
+        </ul>
+        <form method="dialog" class="mt-4 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <button value="cancel" autofocus class="h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">キャンセル</button>
+            <button value="delete" class="h-11 cursor-pointer rounded-xl bg-red-600 px-5 text-sm font-bold text-white outline-none transition hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2">削除</button>
+        </form>
+    </dialog>
 
     @include('components.modals.company-detail')
 @endsection

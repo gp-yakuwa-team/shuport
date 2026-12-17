@@ -1,5 +1,6 @@
 import { api } from '../../lib/api.js';
 import { EVENT_TYPES } from '../../lib/constants.js';
+import { setSaving } from '../../lib/feedback.js';
 
 // 企業の候補（API-18）は、同じ画面の中では最初の1回だけ取り、2回目からは使い回す。
 // 取るのに失敗したときは、次に開いたときにもう一度取る
@@ -29,6 +30,8 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
     const typeSelect = document.getElementById('event-type');
     const companyInput = document.getElementById('event-company');
     const companyList = document.getElementById('event-company-list');
+    const companyRequiredLabel = document.getElementById('event-company-required');
+    const companyOptionalLabel = document.getElementById('event-company-optional');
     if (typeSelect.options.length === 0) {
         EVENT_TYPES.forEach((t) => typeSelect.add(new Option(t, t)));
     }
@@ -139,6 +142,14 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
     const field = (name) => form.elements.namedItem(name);
     field('title').value = event?.title ?? '';
     typeSelect.value = event?.event_type ?? '面接';
+    const updateCompanyRequirement = () => {
+        const required = typeSelect.value !== 'その他';
+        companyInput.required = required;
+        companyRequiredLabel.hidden = !required;
+        companyOptionalLabel.hidden = required;
+    };
+    typeSelect.onchange = updateCompanyRequirement;
+    updateCompanyRequirement();
     field('company').value = event?.company_name ?? '';
     field('starts_at').value = event ? event.start_at.slice(0, 16) : `${date ?? ''}T${time ?? '09:00'}`;
     field('ends_at').value = event?.end_at ? event.end_at.slice(0, 16) : '';
@@ -156,9 +167,14 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
         e.preventDefault();
         errorBox.hidden = true;
 
+        const eventType = typeSelect.value;
+        if (!EVENT_TYPES.includes(eventType)) return showError('種別を選択してください');
+
         const title = field('title').value.trim();
         if (title === '') return showError('タイトルを入力してください');
         if ([...title].length > 50) return showError('50文字以内で入力してください');
+        const companyText = field('company').value.trim();
+        if (eventType !== 'その他' && companyText === '') return showError('企業を入力してください');
         const start = field('starts_at').value;
         if (start === '') return showError('開始日時を入力してください');
         const end = field('ends_at').value;
@@ -173,11 +189,10 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
         if ([...memo].length > 1000) return showError('1000文字以内で入力してください');
 
         // 企業：候補と一致すれば company_id、自由入力は company_name として送る
-        const companyText = field('company').value.trim();
         const matched = companies.find((c) => c.company_name === companyText);
         const body = {
             title,
-            event_type: typeSelect.value,
+            event_type: eventType,
             start_at: start.length === 16 ? `${start}:00` : start,
             end_at: end === '' ? null : end.length === 16 ? `${end}:00` : end,
             company_id: matched ? matched.id : null,
@@ -186,7 +201,8 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
             memo: memo === '' ? null : memo,
         };
 
-        submit.disabled = true;
+        const created = !form.dataset.eventId;
+        setSaving(submit, true);
         try {
             const data = form.dataset.eventId
                 ? await api(`/api/v1/events/${form.dataset.eventId}`, { method: 'PUT', body })
@@ -195,12 +211,14 @@ export function openEventForm({ event = null, date = null, time = null, onSaved 
             if (Array.isArray(data?.warnings) && data.warnings.includes('overlap')) {
                 onOverlap?.();
             }
-            if (onSaved) await onSaved();
+            // 保存した予定（API-29・30 の応答の event）と、新しく登録したかどうかを呼び出し元へ渡す。
+            // 呼び出し元が、予定の強調とトーストに使う（2026年12月15日 決定）
+            if (onSaved) await onSaved(data?.event ?? null, created);
             else location.reload();
         } catch (err) {
             showError(firstError(err) ?? '保存できませんでした。時間をおいて再度お試しください');
         } finally {
-            submit.disabled = false;
+            setSaving(submit, false);
         }
         return undefined;
     };

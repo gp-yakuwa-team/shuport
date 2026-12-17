@@ -15,16 +15,22 @@
                 <input id="event-title" name="title" type="text" maxlength="50" required class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
             </div>
             <div class="mt-4">
-                <label for="event-type" class="mb-2 block text-xs font-bold text-slate-600">種別</label>
+                <label for="event-type" class="mb-2 block text-xs font-bold text-slate-600">
+                    種別 <span class="text-red-600" aria-hidden="true">*</span> <span class="font-normal text-slate-500">（必須）</span>
+                </label>
                 <div class="relative">
-                    <select id="event-type" name="event_type" class="h-11 w-full appearance-none rounded-xl border border-slate-300 px-3 pr-12 text-sm outline-none focus:border-brand"></select>
+                    <select id="event-type" name="event_type" required class="h-11 w-full appearance-none rounded-xl border border-slate-300 px-3 pr-12 text-sm outline-none focus:border-brand"></select>
                     <svg class="pointer-events-none absolute right-5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.09 1.032l-4.25 4.51a.75.75 0 0 1-1.09 0l-4.25-4.51a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"></path>
                     </svg>
                 </div>
             </div>
             <div class="mt-4">
-                <label for="event-company" class="mb-2 block text-xs font-bold text-slate-600">企業（任意）</label>
+                <label for="event-company" class="mb-2 block text-xs font-bold text-slate-600">
+                    企業
+                    <span id="event-company-required" class="font-normal text-slate-500"><span class="text-red-600" aria-hidden="true">*</span>（必須）</span>
+                    <span id="event-company-optional" class="font-normal text-slate-500" hidden>（任意）</span>
+                </label>
                 <div class="relative">
                     <input id="event-company" name="company" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="event-company-list" autocomplete="off" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none focus:border-brand">
                     <ul id="event-company-list" role="listbox" aria-label="企業の候補" class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-slate-800 shadow-lg" hidden></ul>

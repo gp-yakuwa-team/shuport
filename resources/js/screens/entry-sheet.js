@@ -1,5 +1,6 @@
 import { api, apiFile } from '../lib/api.js';
 import { COMPANY_CREATE_NOTICE_KEY } from '../lib/constants.js';
+import { setSaving, showToast } from '../lib/feedback.js';
 
 // No.7 ES作成・編集（画面詳細設計書「企業追加・ES作成・帳票」v0.4 第4章）。
 // 新規（/entry-sheets/new）は API-08 で作成と生成開始を1回で行う。
@@ -394,10 +395,11 @@ export default async function init() {
 
             // AI の初案（最大文字数の判定対象にしない。v0.4 4.3）
             // 形は回答欄にそろえる（見出し・枠の形・文字数の位置）。色は青のままにして、入力欄と見分ける
+            // 高さは回答欄に合わせ、長い初案は回答欄と同じく枠の中でスクロールする。右下をつまんで高さを変えられる
             const draftBox = el('div', 'flex flex-col');
             draftBox.append(el('p', 'block text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
             const draftBodyClass =
-                'mt-2 block min-h-[9.875rem] w-full flex-1 whitespace-pre-wrap break-words rounded-lg border border-blue-100 bg-brand-bg px-3.5 py-2.5 text-sm leading-relaxed';
+                'mt-2 block h-[9.875rem] w-full resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-blue-100 bg-brand-bg px-3.5 py-2.5 text-sm leading-relaxed';
             // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）。初案が無いときは 0 を出す
             const draftCount = el('p', 'mt-2 text-xs text-slate-500');
             const updateDraftCount = () => {
@@ -770,13 +772,19 @@ export default async function init() {
         if (isNew) return;
         message.hidden = true;
         if (!validateInputs()) return;
+        setSaving(btnSave, true);
         try {
             await saveInternal();
             // 保存は遷移なしで、その場で完了を表示する（2026-12-10 の決定。
-            // v0.4 4.1 の「保存して No.5 企業一覧へ移る」は、この決定で変更）
-            showMessage('保存しました');
+            // v0.4 4.1 の「保存して No.5 企業一覧へ移る」は、この決定で変更）。
+            // 完了は、画面の下のトーストで知らせる（2026年12月15日 決定）
+            showToast('ESを保存しました');
         } catch (err) {
             showMessage(err.message || '保存できませんでした');
+        } finally {
+            setSaving(btnSave, false);
+            // setSaving は押せる状態に戻すので、最大文字数を超えた回答があるときは押せない状態に戻す
+            refreshSaveAvailability();
         }
     });
 

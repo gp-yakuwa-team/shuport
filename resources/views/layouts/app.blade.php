@@ -94,5 +94,10 @@
             @yield('content')
         </main>
     </div>
+    {{-- 保存などが終わったことを知らせるトースト（ui-ux-rules 2-3。出すのは resources/js/lib/feedback.js。2026年12月15日 決定）。
+         見た目はタスク一覧の通知（tasks/index.blade.php の task-toast）と同じ。モーダル（M1 は z-50）より手前に出す --}}
+    <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+        <div id="app-toast" class="pointer-events-auto max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden></div>
+    </div>
 </body>
 </html>

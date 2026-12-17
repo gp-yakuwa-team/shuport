@@ -96,6 +96,16 @@ class MypagePageTest extends TestCase
         $response->assertDontSee('type="checkbox"', false);
     }
 
+    public function test_save_result_is_not_a_banner(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        // 保存できたことは、画面の下のトーストで知らせる（2026年12月15日 決定）。フォームの上の帯は置かない
+        $response->assertDontSee('id="save-complete"', false);
+        $response->assertSee('id="app-toast"', false);
+    }
+
     public function test_mypage_has_no_copy_buttons(): void
     {
         $response = $this->get('/mypage');
@@ -103,5 +113,51 @@ class MypagePageTest extends TestCase
         $response->assertOk();
         $response->assertDontSee('data-copy-target', false);
         $response->assertDontSee('をコピー', false);
+    }
+
+    public function test_save_button_is_in_a_fixed_bottom_action_bar(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSeeInOrder([
+            '</header>',
+            '<div id="mypage-actions" class="fixed right-0 bottom-0 left-(--sidebar-width) z-10 border-t border-border bg-bg-surface',
+            '<button type="submit" form="profile-form"',
+            '保存',
+            '</button>',
+        ], false);
+        $this->assertSame(1, substr_count($response->getContent(), 'form="profile-form"'));
+    }
+
+    public function test_mypage_header_shows_only_a_left_aligned_title(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $this->assertMatchesRegularExpression(
+            '#<header class="mb-space-4">\s*<h1 class="text-\[22px\] font-bold text-navy">マイページ</h1>\s*</header>#',
+            $response->getContent(),
+        );
+        $response->assertDontSee('ES作成の参照元となるプロフィールを管理します');
+    }
+
+    public function test_profile_notice_is_in_the_save_bar_without_the_heading(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSeeInOrder([
+            '<div id="mypage-actions"',
+            '<div role="note" aria-label="個人情報に関する注意"',
+            '氏名・生年月日・住所・電話番号・顔写真などの個人情報は入力しないでください。',
+            '<button type="submit" form="profile-form"',
+            '保存',
+        ], false);
+        $response->assertSee(
+            'role="note" aria-label="個人情報に関する注意" class="min-w-0 flex-1 text-caption leading-relaxed text-slate-500 sm:text-body"',
+            false,
+        );
+        $response->assertDontSee('個人情報データ最小化方針・セキュリティ注意書き');
     }
 }

@@ -18,13 +18,10 @@
          PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js。
          企業を保存の前まで選び直せること、最大文字数の選び方、ドラッグでの並べ替え、
          画面の下に固定したボタン、企業が未定でも ES名と設問を最初から出すことは、
-         2026-12-03 の指示で画像に合わせた（文書の改訂待ち） --}}
+         2026-12-03 の指示で画像に合わせた（文書の改訂待ち）。
+         見出しの上の「戻る」は、2026-12-15 の指示で置かない（文書の改訂待ち） --}}
     <div class="mx-auto max-w-[960px] pb-28">
-        <a href="{{ route('companies.index') }}" class="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-navy">
-            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            戻る
-        </a>
-        <h1 class="mt-2 text-[22px] font-bold text-navy">{{ $heading }}</h1>
+        <h1 class="text-[22px] font-bold text-navy">{{ $heading }}</h1>
 
         <div class="mt-6 grid gap-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:grid-cols-[280px_1fr]">
             <div>

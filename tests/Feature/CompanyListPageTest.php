@@ -89,6 +89,25 @@ class CompanyListPageTest extends TestCase
         $this->assertMatchesRegularExpression('/<p id="company-toast"[^>]* hidden>/', $response->getContent());
     }
 
+    public function test_delete_dialog_is_closed_and_only_in_the_list(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 削除の確認はアプリのダイアログ（2026年12月15日 決定）。初めは閉じておき、画面の処理が開く
+        preg_match('/<dialog id="company-delete-dialog"[^>]*>/', $response->getContent(), $dialog);
+        $this->assertNotEmpty($dialog);
+        $this->assertDoesNotMatchRegularExpression('/\sopen[\s>=]/', $dialog[0]);
+        $response->assertSeeInOrder([
+            'id="company-delete-name"', '」を削除しますか？',
+            'ES（この企業で作ったESすべて）', '予定（ES締切を含む）', 'タスク', '採用サイトログイン情報', '選考ステータスの履歴',
+            '>キャンセル</button>', '>削除</button>',
+        ], false);
+        // 企業詳細（M1）には削除のボタンを置かない（一覧の行のゴミ箱からだけ削除する）
+        $response->assertDontSee('id="m1-btn-delete"', false);
+        $response->assertDontSee('企業を削除');
+    }
+
     public function test_company_detail_modal_has_four_tabs(): void
     {
         $response = $this->get('/companies');
@@ -190,5 +209,69 @@ class CompanyListPageTest extends TestCase
         $response->assertDontSee('id="m1-es-list"', false);
         // PC では設問の一覧だけをスクロールする（ES の選択・タイトル・「編集する」は固定）
         $response->assertSee('<div id="m1-es-questions" class="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-100 p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">', false);
+    }
+
+    public function test_research_tab_has_interview_card_button_and_sheet(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 面接準備カード（設計追記案 4.13 v0.1 2.1）は①企業研究タブの本文の先頭に置き、
+        // カード自体はモーダルの中に全面で重ねる（固定の要素なので、モーダルの外に置かない）
+        $response->assertSeeInOrder([
+            'id="m1-research-body"',
+            'id="m1-btn-interview-card"',
+            '>面接準備カードを表示</button>',
+            'id="m1-btn-research-rerun"',
+        ], false);
+        $response->assertSeeInOrder([
+            'id="modal-company-detail"',
+            'id="interview-card"',
+            'id="interview-card-heading"',
+            'id="interview-card-close"',
+            'id="interview-card-skeleton"',
+            'id="interview-card-error"',
+            'id="interview-card-event"',
+            'id="interview-card-event-empty"',
+            'id="interview-card-event-body"',
+            'id="interview-card-event-type"',
+            'id="interview-card-event-time"',
+            'id="interview-card-event-title"',
+            'id="interview-card-event-memo"',
+            'id="interview-card-event-link"',
+            'id="interview-card-status"',
+            'id="interview-card-status-text"',
+            'id="interview-card-status-history"',
+            'id="interview-card-research"',
+            'id="interview-card-research-overview"',
+            'id="interview-card-research-strengths"',
+            'id="interview-card-research-weaknesses"',
+            'id="interview-card-research-flow"',
+            'id="interview-card-es"',
+            'id="interview-card-es-body"',
+            'id="interview-card-tasks"',
+            'id="interview-card-task-list"',
+        ], false);
+    }
+
+    public function test_interview_card_hides_login_info_and_free_entries(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 設計追記案 2.1：ログイン情報・リンク・自由記入の欄は出さない。
+        // 読むだけの欄なので、カードの中に持たせるのは「次の面接のURLを開く」のリンクだけ
+        $response->assertSeeInOrder([
+            'id="interview-card-event-body"',
+            '<a id="interview-card-event-link"',
+            'id="interview-card-status"',
+        ], false);
+        $response->assertDontSee('id="interview-card-login', false);
+        $response->assertDontSee('id="interview-card-memo-input', false);
+        // 空の状態の文言は初期値を伏せて置き、取得した結果に合わせて出し入れする
+        $response->assertSee('id="interview-card-event-empty" hidden', false);
+        $response->assertSee('id="interview-card-research-empty" hidden', false);
+        $response->assertSee('id="interview-card-es-empty" hidden', false);
+        $response->assertSee('id="interview-card-tasks-empty" hidden', false);
     }
 }

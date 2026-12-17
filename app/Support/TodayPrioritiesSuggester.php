@@ -78,10 +78,27 @@ class TodayPrioritiesSuggester
             ];
         }
 
+        // 4.13 1.3 の応答のとおり title も返す（画面が対象名を出すため）。cache には持たせず、保存値から引く
+        $taskTitles = Task::query()->where('user_id', $userId)->pluck('title', 'id');
+        $eventTitles = Event::query()->where('user_id', $userId)->pluck('title', 'id');
+        $suggestions = [];
+
+        foreach ($this->filterSuggestions($userId, is_array($cached['suggestions'] ?? null) ? $cached['suggestions'] : []) as $suggestion) {
+            $titles = $suggestion['ref_type'] === 'task' ? $taskTitles : $eventTitles;
+
+            $suggestions[] = [
+                'ref_type' => $suggestion['ref_type'],
+                'ref_id' => $suggestion['ref_id'],
+                'title' => $titles[$suggestion['ref_id']] ?? null,
+                'priority' => $suggestion['priority'],
+                'reason' => $suggestion['reason'],
+            ];
+        }
+
         return [
             'status' => 'ready',
             'generated_at' => is_string($cached['generated_at'] ?? null) ? $cached['generated_at'] : null,
-            'suggestions' => $this->filterSuggestions($userId, is_array($cached['suggestions'] ?? null) ? $cached['suggestions'] : []),
+            'suggestions' => $suggestions,
             'fallback_list' => $fallback,
         ];
     }

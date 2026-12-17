@@ -1,5 +1,6 @@
 import { requireSession, startInactivityWatch } from './lib/session.js';
 import { setupNav, setupSidebarToggle } from './lib/nav.js';
+import { showQueuedToast } from './lib/feedback.js';
 
 // 画面ごとの処理の入口。レイアウトの body[data-page] で振り分ける。
 const PROTECTED = [
@@ -38,6 +39,8 @@ if (page && pages[page]) {
             if (!session) return;
             startInactivityWatch();
             setupNav(session);
+            // 前の画面で預けた知らせ（「企業を登録しました」など）を出す（lib/feedback.js。2026年12月15日 決定）
+            showQueuedToast();
         }
         const mod = await pages[page]();
         await mod.default?.();
