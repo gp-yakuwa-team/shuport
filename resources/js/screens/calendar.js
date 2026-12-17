@@ -200,7 +200,7 @@ export default async function init() {
                 if (dateStr === todayJst()) weekday.classList.add('is-today');
                 grid.append(weekday);
             }
-            for (let hour = 0; hour < 24; hour += 3) {
+            for (let hour = 0; hour < 24; hour += 1) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 grid.append(el('span', time, { class: 'calendar-hour-label' }));
                 for (let i = 0; i < 7; i += 1) {
@@ -279,7 +279,7 @@ export default async function init() {
         }
         if (view === 'week') {
             const { start } = range();
-            for (let hour = 0; hour < 24; hour += 3) {
+            for (let hour = 0; hour < 24; hour += 1) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 for (let i = 0; i < 7; i += 1) {
                     const dateStr = addDays(start, i);
@@ -288,10 +288,9 @@ export default async function init() {
                     events
                         .filter((e) => e.start_at.slice(0, 10) === dateStr)
                         .filter((e) => !isBandEvent(e))
-                        .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
-                        .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
+                        .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
                         .forEach((event) => {
-                            appendHourEvent(lane, event, hour, 3);
+                            appendHourEvent(lane, event, hour, 1);
                             lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
                             lane.onclick = () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap });
                         });
