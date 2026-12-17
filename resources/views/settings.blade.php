@@ -52,7 +52,7 @@
             <h2 class="text-base font-bold text-slate-800">LINE連携</h2>
             <p id="line-suspension-notice" class="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800" hidden>今月のLINE通知は上限に達したため停止しています。予定と締切はWeb画面で確認してください</p>
             <p class="mt-3 text-sm leading-relaxed text-slate-600">連携コードを発行し、ShuPortのLINE公式アカウントに送ると連携できます。毎日20:00に、翌日の予定・3日以内のES締切・未完了のタスクが届きます</p>
-            <div class="mt-4 flex flex-wrap items-center gap-4">
+            <div id="line-add-friend" class="mt-4 flex flex-wrap items-center gap-4">
                 <a href="https://line.me/R/ti/p/%40328icpno" target="_blank" rel="noopener noreferrer" class="rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white shadow-sm">LINEで友だち追加</a>
                 <p class="max-w-md text-sm text-slate-600">まだ追加していない場合は、先に公式アカウントを友だち追加してください</p>
             </div>
