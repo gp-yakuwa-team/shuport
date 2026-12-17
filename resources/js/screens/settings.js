@@ -1,17 +1,14 @@
 import { supabase } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
-import { showToast } from '../lib/feedback.js';
 
 // No.10 設定（画面詳細設計書「認証・ホーム・設定」v0.3 第8章）。
 // メールアドレス・パスワードの変更は Supabase Auth、LINE 連携は API-36・37、退会は API-38。
 // 状態の取得は API-35（/api/v1/me）。
 export default async function init() {
-    // 失敗は、画面の上の欄（settings-toast）に残す。成功は、画面の下のトースト（lib/feedback.js）で知らせる
-    // （ui-ux-rules 2-3。2026年12月15日 決定）
-    const notice = document.getElementById('settings-toast');
-    const showNotice = (text) => {
-        notice.textContent = text;
-        notice.hidden = false;
+    const toast = document.getElementById('settings-toast');
+    const showToast = (text) => {
+        toast.textContent = text;
+        toast.hidden = false;
     };
 
     // 状態（API-35）が届くまでは「読み込み中」を出す
@@ -37,22 +34,28 @@ export default async function init() {
     const lineStatus = document.getElementById('line-status');
     const linkCodeBtn = document.getElementById('btn-link-code');
     const unlinkBtn = document.getElementById('btn-unlink');
+    const addFriend = document.getElementById('line-add-friend');
     function renderLineState() {
         if (!me) {
             // 状態が取れなかったときは「未連携」とは表示しない
             lineStatus.textContent = '取得できませんでした。時間をおいて再度開いてください';
             linkCodeBtn.disabled = true;
-            unlinkBtn.disabled = true;
+            unlinkBtn.hidden = true;
             return;
         }
         if (me?.line_linked) {
             lineStatus.textContent = '連携済み';
             linkCodeBtn.hidden = true;
+            unlinkBtn.hidden = false;
             unlinkBtn.disabled = false;
+            // 連携済みなら、友だち追加の入口は出さない
+            addFriend.hidden = true;
         } else {
             lineStatus.textContent = '未連携';
             linkCodeBtn.hidden = false;
-            unlinkBtn.disabled = true;
+            // 連携前は、解除ボタンを出さない
+            unlinkBtn.hidden = true;
+            addFriend.hidden = false;
         }
         if (me?.line_digest_suspended) {
             document.getElementById('line-suspension-notice').hidden = false;
@@ -123,7 +126,6 @@ export default async function init() {
             const { error } = await supabase.auth.updateUser({ password });
             if (error) return fail('パスワードを変更できませんでした。時間をおいて再度お試しください');
             pwForm.reset();
-            notice.hidden = true;
             showToast('パスワードを変更しました');
             return undefined;
         } finally {
@@ -139,7 +141,7 @@ export default async function init() {
             document.getElementById('link-code').textContent = data?.code ?? '';
             document.getElementById('link-code-display').hidden = false;
         } catch (err) {
-            showNotice(err?.body?.detail ?? '連携コードを発行できませんでした');
+            showToast(err?.body?.detail ?? '連携コードを発行できませんでした');
         } finally {
             linkCodeBtn.disabled = false;
         }
@@ -153,10 +155,9 @@ export default async function init() {
             me.line_linked = false;
             document.getElementById('link-code-display').hidden = true;
             renderLineState();
-            notice.hidden = true;
             showToast('LINE連携を解除しました');
         } catch {
-            showNotice('連携を解除できませんでした。時間をおいて再度お試しください');
+            showToast('連携を解除できませんでした。時間をおいて再度お試しください');
             unlinkBtn.disabled = false;
         }
     });
@@ -170,7 +171,7 @@ export default async function init() {
         try {
             await api('/api/v1/account', { method: 'DELETE' });
         } catch {
-            showNotice('退会できませんでした。時間をおいて再度お試しください');
+            showToast('退会できませんでした。時間をおいて再度お試しください');
             return;
         }
         await supabase.auth.signOut({ scope: 'local' });
