@@ -665,7 +665,8 @@ function labeledInput(labelText, input, { preferBelow = false } = {}) {
         return wrap;
     }
 
-    const isCopyable = input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
+    const isCopyable =
+        input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
     if (isCopyable) {
         const inputId = input.id || `mypage-copy-field-${++copyFieldId}`;
         input.id = inputId;
@@ -690,10 +691,15 @@ function labeledInput(labelText, input, { preferBelow = false } = {}) {
         if (isTextarea) {
             initializeTextareaAutoResize(input);
         }
-    } else {
-        label.append(document.createTextNode(labelText), input);
-        wrap.append(label);
+        return wrap;
     }
+
+    const inputId = input.id || `mypage-field-${++selectFieldId}`;
+    input.id = inputId;
+    label.setAttribute('for', inputId);
+    label.textContent = labelText;
+    wrap.append(label, input);
+
     return wrap;
 }
 

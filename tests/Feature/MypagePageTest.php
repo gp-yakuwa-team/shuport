@@ -106,13 +106,13 @@ class MypagePageTest extends TestCase
         $response->assertSee('id="app-toast"', false);
     }
 
-    public function test_mypage_has_no_copy_buttons(): void
+    public function test_mypage_has_copy_buttons(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        $response->assertDontSee('data-copy-target', false);
-        $response->assertDontSee('をコピー', false);
+        $response->assertSee('data-copy-target', false);
+        $response->assertSee('をコピー', false);
     }
 
     public function test_save_button_is_in_a_fixed_bottom_action_bar(): void
