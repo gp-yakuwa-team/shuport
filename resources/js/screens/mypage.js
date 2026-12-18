@@ -1,6 +1,5 @@
 import { api } from '../lib/api.js';
 import { supabase } from '../lib/supabase.js';
-import { setSaving, showToast } from '../lib/feedback.js';
 
 const LINK_KINDS = ['GitHub', 'ポートフォリオ', 'Qiita', 'X', 'その他'];
 const LIMITS = {
@@ -16,6 +15,7 @@ const MAX_EDUCATIONS = 10;
 const MIN_MONTH_YEAR = 1900;
 const MAX_MONTH_YEAR = 2100;
 const TEXTAREA_AUTO_GROW_LIMIT = 500;
+const EDUCATION_TYPES = ['入学', '卒業', '卒業見込み', '中退'];
 const QUALIFICATION_STATUSES = ['合格', '認定', '取得', 'その他'];
 
 const INPUT_CLS =
@@ -742,6 +742,17 @@ export function initializeEducationRows(educations) {
     if (!educationRows) {
         const educationBox = document.getElementById('educations');
         initializeMonthPickers(educationBox);
+        const initialTypeSelect = educationBox.querySelector('select[data-field="education_type"]');
+        if (initialTypeSelect) {
+            const educationType = createEditableCombobox(
+                EDUCATION_TYPES,
+                '学歴の区分',
+                initialTypeSelect.value,
+                { placeholder: '選択してください', readOnly: true },
+            );
+            educationType.input.dataset.field = 'education_type';
+            initialTypeSelect.replaceWith(educationType.control);
+        }
 
         function updateEducationButtons() {
             const rows = [...educationBox.querySelectorAll('.education-row')];
@@ -800,15 +811,23 @@ export function initializeEducationRows(educations) {
             const enrollment = el('input', { type: 'month', class: INPUT_CLS });
             enrollment.value = item.enrollment_ym ?? '';
             enrollment.dataset.field = 'enrollment_ym';
-            const graduation = el('input', { type: 'month', class: INPUT_CLS });
+            const graduation = el('input', { type: 'hidden' });
             graduation.value = item.graduation_ym ?? '';
             graduation.dataset.field = 'graduation_ym';
+            const educationType = createEditableCombobox(
+                EDUCATION_TYPES,
+                '学歴の区分',
+                '',
+                { placeholder: '選択してください', readOnly: true },
+            );
+            educationType.input.dataset.field = 'education_type';
             const remove = profileRemoveButton(() => removeEducationRow(row), 'この学歴を削除');
             row.append(
                 labeledInput('学校名', school),
                 labeledInput('学部・学科', department),
-                labeledInput('入学年月', enrollment),
-                labeledInput('卒業・卒業見込年月', graduation),
+                labeledInput('年月', enrollment),
+                labeledCombobox('区分', educationType),
+                graduation,
                 remove,
             );
             educationBox.append(row);
@@ -848,7 +867,6 @@ export function initializeEducationRows(educations) {
 export function initializeQualifications(qualifications, hasQualifications) {
     if (!qualificationsState) {
         const qualificationBox = document.getElementById('qualifications');
-        const yesQualifications = document.getElementById('has-qual-yes');
         const noQualifications = document.getElementById('has-qual-no');
         initializeMonthPickers(qualificationBox, { preferBelow: true });
 
@@ -917,11 +935,9 @@ export function initializeQualifications(qualifications, hasQualifications) {
         document.getElementById('btn-add-qualification').addEventListener('click', () => {
             addQualificationRow();
         });
-        [yesQualifications, noQualifications].forEach((radio) => {
-            radio.addEventListener('change', () => {
-                qualificationChoiceTouched = true;
-                applyQualificationState();
-            });
+        noQualifications.addEventListener('change', () => {
+            qualificationChoiceTouched = true;
+            applyQualificationState();
         });
         applyQualificationState();
 
@@ -938,7 +954,6 @@ export function initializeQualifications(qualifications, hasQualifications) {
                         addQualificationRow(item);
                     }
                 });
-                yesQualifications.checked = hasQualification === true;
                 noQualifications.checked = hasQualification === false;
                 qualificationChoiceTouched = false;
                 applyQualificationState();
@@ -1093,6 +1108,7 @@ export function initializeLinksAndFreeEntries(links = [], freeEntries = []) {
 export default async function init() {
     const form = document.getElementById('profile-form');
     const errorBox = document.getElementById('form-error');
+    const saveComplete = document.getElementById('save-complete');
     const loadError = document.getElementById('load-error');
     const saveButton = document.querySelector('[form="profile-form"]');
 
@@ -1152,11 +1168,13 @@ export default async function init() {
 
     form.addEventListener('input', () => {
         errorBox.hidden = true;
+        saveComplete.hidden = true;
     });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         errorBox.hidden = true;
+        saveComplete.hidden = true;
 
         if ([...form.querySelectorAll('.month-picker')].some((picker) => picker.dataset.valid !== 'true')) {
             showError('年月は年と月を選択または入力してください');
@@ -1172,6 +1190,16 @@ export default async function init() {
                 enrollment_ym: row.enrollment_ym || null,
                 graduation_ym: row.graduation_ym || null,
             }));
+        const hasInvalidEducationType = [...educationBox.querySelectorAll('.education-row')]
+            .some((row) => {
+                const value = row.querySelector('[data-field="education_type"]').value.trim();
+                return value !== '' && !EDUCATION_TYPES.includes(value);
+            });
+        if (hasInvalidEducationType) {
+            showError('区分は候補から選択してください');
+            return;
+        }
+
         let qualificationRows = [...qualificationBox.querySelectorAll('.qualification-row')]
             .map((row) => valuesFromRow(row, ['name', 'acquired_ym']));
         const hasQualificationInput = qualificationRows.some(
@@ -1251,15 +1279,15 @@ export default async function init() {
             body[key] = textOrNull(document.getElementById(id).value);
         });
 
-        setSaving(saveButton, true);
+        saveButton.disabled = true;
         try {
             profile = await api('/api/v1/profile', { method: 'PUT', body });
-            // 保存できたことは、画面の下のトーストで知らせる（2026年12月15日 決定。文言は画面詳細設計書 No.4）
-            showToast('プロフィールを保存しました');
+            saveComplete.hidden = false;
+            saveComplete.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } catch (error) {
             showError(firstError(error) ?? '保存できませんでした。時間をおいて再度お試しください。');
         } finally {
-            setSaving(saveButton, false);
+            saveButton.disabled = false;
         }
     });
 }

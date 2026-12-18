@@ -14,6 +14,10 @@
         </p>
 
         <p id="form-error" class="mt-space-4 rounded-lg border border-error-border bg-error-bg px-space-4 py-space-3 text-body text-error-text" role="alert" tabindex="-1" hidden></p>
+        <p id="save-complete" class="mt-space-4 rounded-lg border border-border bg-selected-bg px-space-4 py-space-3 text-body text-navy" role="status" hidden>
+            保存しました
+        </p>
+
         <form id="profile-form" class="mt-space-4">
             <div class="flex flex-wrap gap-space-3" role="tablist" aria-label="プロフィールの種類">
                 <button id="tab-required" type="button" role="tab" aria-selected="true" aria-controls="panel-required" class="inline-flex min-h-10 items-center border-b-2 border-brand-main bg-bg-surface px-space-4 py-space-2 text-body font-bold text-brand-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
@@ -50,12 +54,19 @@
                                 </div>
                             </div>
                             <fieldset class="min-w-0">
-                                <legend class="block text-caption font-bold text-text-secondary">入学年月</legend>
-                                <input type="month" min="1900-01" max="2100-12" aria-label="入学年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
+                                <legend class="block text-caption font-bold text-text-secondary">年月</legend>
+                                <input type="month" min="1900-01" max="2100-12" aria-label="年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="enrollment_ym">
                             </fieldset>
                             <fieldset class="min-w-0">
-                                <legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>
-                                <input type="month" min="1900-01" max="2100-12" aria-label="卒業・卒業見込年月" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc" data-field="graduation_ym">
+                                <legend class="block text-caption font-bold text-text-secondary">区分</legend>
+                                <select aria-label="学歴の区分" data-field="education_type" class="mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc">
+                                    <option value="">選択してください</option>
+                                    <option value="入学">入学</option>
+                                    <option value="卒業">卒業</option>
+                                    <option value="卒業見込み">卒業見込み</option>
+                                    <option value="中退">中退</option>
+                                </select>
+                                <input type="hidden" data-field="graduation_ym">
                             </fieldset>
                             <button type="button" aria-label="この学歴を削除" disabled class="group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                                 <span aria-hidden="true" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border">×</span>
@@ -123,16 +134,10 @@
                                 <h2 class="text-subheading font-bold">資格</h2>
                             </div>
                         </div>
-                        <div class="mb-space-3 flex items-center gap-space-4 text-body" role="radiogroup" aria-label="資格の有無">
-                            <label class="inline-flex items-center gap-space-2">
-                                <input id="has-qual-yes" type="radio" name="has_qualifications" value="true" class="h-4 w-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:ring-2 focus-visible:ring-brand">
-                                資格あり
-                            </label>
-                            <label class="inline-flex items-center gap-space-2">
-                                <input id="has-qual-no" type="radio" name="has_qualifications" value="false" class="h-4 w-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:ring-2 focus-visible:ring-brand">
-                                資格なし
-                            </label>
-                        </div>
+                        <label class="mb-space-3 inline-flex items-center gap-space-2 text-body">
+                            <input id="has-qual-no" type="checkbox" class="h-4 w-4 rounded border-border text-brand-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+                            資格なし
+                        </label>
                         <div id="qualifications" class="space-y-space-2">
                             @for ($qualification = 0; $qualification < 3; $qualification++)
                                 <div class="qualification-row relative flex flex-col items-end gap-space-2 rounded-md bg-bg-page p-space-3 sm:flex-row sm:gap-space-4">
