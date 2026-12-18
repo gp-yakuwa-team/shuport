@@ -120,6 +120,10 @@
     background: #ffffff;
 }
 
+.calendar-band-frame-label {
+    background: #f8fafc;
+}
+
 .calendar-band-overlay {
     position: absolute;
     inset: 0;
