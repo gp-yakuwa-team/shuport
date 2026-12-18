@@ -23,7 +23,6 @@
         <p id="calendar-notice" class="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800" hidden></p>
         <div class="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div class="rounded-2xl border border-slate-200 bg-white p-4">
-                <div id="calendar-bands" hidden></div>
                 <div id="calendar-grid"></div>
             </div>
             <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
