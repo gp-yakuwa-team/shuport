@@ -17,10 +17,25 @@
          企業の一覧 API-18、取得 API-24、保存 API-25、AI生成 API-08・API-13、状態 API-11、
          PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js。
          企業を保存の前まで選び直せること、最大文字数の選び方、ドラッグでの並べ替え、
-         画面の下に固定したボタン、企業が未定でも ES名と設問を最初から出すことは、
+         画面に固定したボタン、企業が未定でも ES名と設問を最初から出すことは、
          2026-12-03 の指示で画像に合わせた（文書の改訂待ち）。
+         ボタンを固定する場所は、2026-12-18 の指示で画面の下から上（ヘッダーの下）に移した（文書の改訂待ち）。
          見出しの上の「戻る」は、2026-12-15 の指示で置かない（文書の改訂待ち） --}}
-    <div class="mx-auto max-w-[960px] pb-28">
+    {{-- 操作のボタンは、設問をスクロールしてもヘッダー（高さ 64px）のすぐ下に残す（2026-12-18 の指示。文書の改訂待ち）。
+         作りは企業一覧の操作バー（companies/index.blade.php）と同じ。固定されている間は、resources/js/lib/sticky-toolbar.js が data-stuck を付ける。
+         重なり順は z-11：ドラッグ中の設問（z-10）より前、共通ナビ（z-20）の画面名のタブより後ろにする --}}
+    <div id="es-actions" class="sticky top-16 z-11 -mx-6 -mt-3 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
+        <div class="mx-auto flex max-w-[960px] items-center gap-3">
+            <button id="btn-generate" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60">AI生成</button>
+            <div class="ml-auto flex items-center gap-3">
+                <button id="btn-pdf" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">ES PDF出力</button>
+                <button id="btn-excel" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">履歴書Excel出力</button>
+                <button id="btn-save" type="button" class="rounded-lg bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-900 disabled:opacity-60">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mx-auto max-w-[960px]">
         <div class="grid gap-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:grid-cols-[280px_1fr]">
             <div>
                 <label for="es-company-input" class="flex items-center gap-2 text-sm font-bold text-navy">対象企業 <span class="{{ $badge }}">必須</span></label>
@@ -86,18 +101,6 @@
                     </span>
                     設問を追加
                 </button>
-            </div>
-
-            {{-- 操作のボタンは、画面の下に固定する（左端はサイドバーの幅にそろえる） --}}
-            <div id="es-actions" class="fixed right-0 bottom-0 left-(--sidebar-width) z-10 border-t border-slate-200 bg-white px-7 transition-[left] duration-200">
-                <div class="mx-auto flex max-w-[960px] items-center gap-3 py-3">
-                    <button id="btn-generate" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60">AI生成</button>
-                    <div class="ml-auto flex items-center gap-3">
-                        <button id="btn-pdf" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">ES PDF出力</button>
-                        <button id="btn-excel" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">履歴書Excel出力</button>
-                        <button id="btn-save" type="button" class="rounded-lg bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-900 disabled:opacity-60">保存</button>
-                    </div>
-                </div>
             </div>
         </div>
     </div>

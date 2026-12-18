@@ -12,14 +12,13 @@
         $chip = 'h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-navy aria-pressed:bg-brand-bg aria-pressed:text-navy';
         $row = 'flex h-11 cursor-pointer list-none items-center gap-3 rounded text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden';
     @endphp
-    <p class="mx-auto max-w-280 text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。</p>
-
     {{-- 検索・絞り込み・並び替え・「＋ 追加」を1行にまとめた操作バー（2026-12-18 の指示。文書の改訂待ち）。
-         一覧をスクロールしても、ヘッダー（高さ 64px）のすぐ下に残す。上の説明文はスクロールすると隠れる。
-         左右は main の余白（p-6）まで広げ、背景で下を通る一覧を隠す。
+         一覧をスクロールしても、ヘッダー（高さ 64px）のすぐ下に残す。説明文は置かない（2026-12-18 の指示）。
+         左右は main の余白（p-6）まで広げ、背景で下を通る一覧を隠す。上は -mt-3 で main の余白に重ね、
+         検索欄の上端をほかの画面の本文と同じ位置（ヘッダーの 24px 下）にそろえる。
          重なり順は z-10：ヘッダー（z-30）と、共通ナビ（z-20）の画面名のタブより後ろにする。
-         固定されている間は、companies.js が data-stuck を付ける（背景を白くし、下に線と影を付ける） --}}
-    <div id="company-toolbar" class="sticky top-16 z-10 -mx-6 mt-2 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
+         固定されている間は、resources/js/lib/sticky-toolbar.js が data-stuck を付ける（背景を白くし、下に線と影を付ける） --}}
+    <div id="company-toolbar" class="sticky top-16 z-10 -mx-6 -mt-3 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
         <div class="mx-auto max-w-280">
             {{-- 幅が 640px 未満のときは、検索欄を1行目、絞り込みと「＋ 追加」を2行目（右寄せ）にする --}}
             <div class="relative flex flex-wrap items-center gap-3">

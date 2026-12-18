@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import { supabase } from '../lib/supabase.js';
+import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 
 const LINK_KINDS = ['GitHub', 'ポートフォリオ', 'Qiita', 'X', 'その他'];
 const LIMITS = {
@@ -1112,6 +1113,8 @@ export default async function init() {
     const loadError = document.getElementById('load-error');
     const saveButton = document.querySelector('[form="profile-form"]');
 
+    // プロフィールの種類のタブと「保存」の操作バー（mypage.blade.php の mypage-toolbar）。固定されている間の見た目を切り替える
+    setupStickyToolbar(document.getElementById('mypage-toolbar'));
     initializeProfileTabs();
 
     let profile;
@@ -1120,6 +1123,8 @@ export default async function init() {
     } catch {
         loadError.hidden = false;
         form.hidden = true;
+        // タブはフォームの外（操作バー）にあるため、フォームと一緒に隠す
+        document.getElementById('mypage-tabs').hidden = true;
         saveButton.disabled = true;
         return;
     }
@@ -1302,6 +1307,7 @@ function firstError(error) {
 }
 
 if (document.body?.dataset.page === 'mypage' && !supabase) {
+    setupStickyToolbar(document.getElementById('mypage-toolbar'));
     initializeProfileTabs();
     initializeEducationRows();
     initializeQualifications();

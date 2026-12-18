@@ -96,6 +96,8 @@ class CompanyListPageTest extends TestCase
         ], false);
         // 「＋ 追加」は操作バーの1つだけ
         $this->assertSame(1, substr_count($response->getContent(), '＋ 追加</a>'));
+        // 説明文は置かない（2026-12-18 の指示）
+        $response->assertDontSee('企業ごとのESを管理します。', false);
         // 絞り込みのパネルは画面に収まる高さにし、収まらないときはパネルの中でスクロールする
         $this->assertMatchesRegularExpression('/<div id="company-filter-panel"[^>]* max-h-\[calc\(100dvh-12\.5rem\)\][^>]* overflow-y-auto /', $response->getContent());
     }
