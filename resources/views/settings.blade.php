@@ -5,7 +5,6 @@
 
 @section('content')
     <div class="mx-auto max-w-[880px]">
-        <h1 class="text-[22px] font-bold text-navy">設定</h1>
         {{-- No.10（画面詳細設計書「認証・ホーム・設定」v0.3 第8章）。処理は resources/js/screens/settings.js --}}
         <div id="demo-banner" class="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800" hidden>
             <p>体験用アカウントのため、アカウント設定・LINE連携・退会は利用できません</p>

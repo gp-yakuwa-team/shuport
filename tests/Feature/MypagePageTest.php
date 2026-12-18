@@ -130,15 +130,15 @@ class MypagePageTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), 'form="profile-form"'));
     }
 
-    public function test_mypage_header_shows_only_a_left_aligned_title(): void
+    public function test_mypage_title_is_only_in_the_common_header(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        $this->assertMatchesRegularExpression(
-            '#<header class="mb-space-4">\s*<h1 class="text-\[22px\] font-bold text-navy">マイページ</h1>\s*</header>#',
-            $response->getContent(),
-        );
+        // 本文の見出しは置かず、画面タイトルは共通のヘッダーに出す（2026-12-18 の指示）
+        $this->assertSame(1, substr_count((string) $response->getContent(), '<h1'));
+        $response->assertSee('<h1 id="app-page-title" class="min-w-0 flex-1 truncate text-lg font-bold text-navy">マイページ</h1>', false);
+        $response->assertDontSee('<header class="mb-space-4">', false);
         $response->assertDontSee('ES作成の参照元となるプロフィールを管理します');
     }
 

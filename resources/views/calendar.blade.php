@@ -6,7 +6,6 @@
 @section('content')
     <div class="mx-auto max-w-[1120px]">
         <div class="relative flex flex-wrap items-center gap-3">
-            <h1 class="text-[22px] font-bold text-navy">カレンダー</h1>
             <span id="calendar-year" class="text-base font-bold text-slate-800"></span>
             {{-- No.8（詳細設計書 第4章）。予定の取得は API-28。処理は resources/js/screens/calendar.js --}}
             <button id="btn-add-event" type="button" class="ml-auto rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm">予定を登録</button>

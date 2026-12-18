@@ -5,10 +5,6 @@
 
 @section('content')
     <div class="mx-auto max-w-content-width pb-28">
-        <header class="mb-space-4">
-            <h1 class="text-[22px] font-bold text-navy">マイページ</h1>
-        </header>
-
         <p id="load-error" class="mt-space-4 rounded-lg border border-error-border bg-error-bg px-space-4 py-space-3 text-body text-error-text" role="alert" hidden>
             プロフィールを読み込めませんでした。時間をおいて再度お試しください。
         </p>

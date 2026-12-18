@@ -6,7 +6,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * ログイン後の画面の共通ナビ（PC の左サイドバー）の表示の確認。
+ * ログイン後の画面の共通レイアウト（ヘッダーと、PC の左サイドバーの共通ナビ）の表示の確認。
  * メールアドレスの表示とログアウトは画面の処理（JS）で行うため、
  * ここでは Blade が出力する項目だけを確かめる。
  */
@@ -24,12 +24,11 @@ class AppLayoutNavTest extends TestCase
         $response = $this->get('/dashboard');
 
         $response->assertOk();
+        // 並びは 2026-12-18 の共通レイアウトの指示書 6章（マイページを設定の前に移した）
         $response->assertSeeInOrder([
-            'aria-label="共通ナビ"',
+            '<nav aria-label="メインメニュー"',
             route('dashboard').'"',
             'ダッシュボード',
-            route('mypage').'"',
-            'マイページ',
             route('companies.index').'"',
             '企業一覧',
             route('entry-sheets.create').'"',
@@ -38,8 +37,11 @@ class AppLayoutNavTest extends TestCase
             'カレンダー',
             route('tasks.index').'"',
             'タスク一覧',
+            route('mypage').'"',
+            'マイページ',
             route('settings').'"',
             '設定',
+            '</nav>',
         ], false);
         $response->assertDontSee('企業一覧画面');
         $response->assertDontSee('カレンダー画面');
@@ -67,31 +69,70 @@ class AppLayoutNavTest extends TestCase
         $this->assertMatchesRegularExpression('/<div role="status"[^>]*z-\[60\][^>]*>\s*<div id="app-toast"[^>]* hidden>/', $response->getContent());
     }
 
-    public function test_logo_is_the_sidebar_toggle(): void
+    public function test_nav_items_are_icons_with_a_hidden_name_tab(): void
     {
         $response = $this->get('/dashboard');
 
-        // ロゴ「ShuPort」は、サイドバーを折りたたむボタン（切り替えは画面の処理で行う）
-        $response->assertSee('<aside id="app-sidebar"', false);
+        // 画面名はリンクの aria-label で伝え、カーソルを合わせたときのタブは読ませない（指示書 6章・7章）
+        $this->assertMatchesRegularExpression(
+            '#<a href="'.preg_quote(route('companies.index'), '#').'"\s+aria-label="企業一覧" class="app-nav-link">#',
+            (string) $response->getContent(),
+        );
+        $response->assertSee('<span class="app-nav-tab" aria-hidden="true">企業一覧</span>', false);
+        $this->assertSame(7, substr_count((string) $response->getContent(), 'class="app-nav-link"'));
+    }
+
+    public function test_header_has_logo_title_account_and_logout(): void
+    {
+        $response = $this->get('/dashboard');
+
+        // ヘッダー：ロゴ → 区切り線 → 画面タイトル、右端にアカウントとログアウト（指示書 5章・2026-12-18 の指示）
         $response->assertSeeInOrder([
-            '<button id="nav-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" title="サイドバーを折りたたむ"',
+            '<header class="sticky top-0',
+            // ロゴ（マークと「ShuPort」）は、ダッシュボードへのリンク（2026-12-18 の指示）
+            '<a href="'.route('dashboard').'" class="flex h-full',
             'ShuPort</span>',
-            '</button>',
-            'aria-label="共通ナビ"',
+            '</a>',
+            '<h1 id="app-page-title" class="min-w-0 flex-1 truncate text-lg font-bold text-navy">ダッシュボード</h1>',
+            'id="nav-user-initial"',
+            'id="nav-user-email"',
+            'id="nav-logout"',
+            '</header>',
+            '<nav aria-label="メインメニュー"',
         ], false);
-        // 折りたたみ中は、ロゴのアイコンだけを出す（白い背景・ロゴの文字・ナビの項目・下の部分を隠す）
-        $content = (string) $response->getContent();
-        $this->assertMatchesRegularExpression('#<aside id="app-sidebar" class="[^"]*nav-collapsed:border-r-0 nav-collapsed:bg-transparent"#', $content);
-        $this->assertMatchesRegularExpression('#<span class="[^"]*nav-collapsed:sr-only">ShuPort</span>#', $content);
-        $this->assertMatchesRegularExpression('#<nav aria-label="共通ナビ" class="[^"]*nav-collapsed:hidden"#', $content);
-        $this->assertMatchesRegularExpression('#<div class="[^"]*nav-collapsed:hidden">\s*<span[^>]*>\s*<svg[^>]*>\s*<circle cx="12" cy="8" r="4">#', $content);
-        // 折りたたんだ状態は、表示する前に head のスクリプトで反映する
-        $response->assertSeeInOrder([
-            '<head>',
-            "localStorage.getItem('shuport:sidebar') === 'collapsed'",
-            "document.documentElement.dataset.sidebar = 'collapsed'",
-            '</head>',
-        ], false);
+        // 幅 640px 以下では、利用者名（メールアドレス）を隠す
+        $this->assertMatchesRegularExpression('#<span id="nav-user-email" class="[^"]*narrow:hidden">#', (string) $response->getContent());
+        // サイドバーの折りたたみはやめた（アイコンだけのサイドバーにしたため）
+        $response->assertDontSee('id="nav-toggle"', false);
+        $response->assertDontSee('shuport:sidebar', false);
+    }
+
+    /**
+     * ヘッダーの画面タイトルは、表示中の画面名。本文には見出しを置かない（2026-12-18 の指示）。
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function pageTitleProvider(): array
+    {
+        return [
+            'ダッシュボード' => ['/dashboard', 'ダッシュボード'],
+            'マイページ' => ['/mypage', 'マイページ'],
+            '企業一覧' => ['/companies', '企業一覧'],
+            '企業追加' => ['/companies/create', '企業追加・AI企業研究'],
+            'ES作成' => ['/entry-sheets/new', 'ES作成'],
+            'カレンダー' => ['/calendar', 'カレンダー'],
+            'タスク一覧' => ['/tasks', 'タスク一覧'],
+            '設定' => ['/settings', '設定'],
+        ];
+    }
+
+    #[DataProvider('pageTitleProvider')]
+    public function test_header_title_is_the_page_name(string $path, string $title): void
+    {
+        $content = (string) $this->get($path)->assertOk()->getContent();
+
+        $this->assertSame(1, substr_count($content, '<h1'));
+        $this->assertStringContainsString('<h1 id="app-page-title" class="min-w-0 flex-1 truncate text-lg font-bold text-navy">'.$title.'</h1>', $content);
     }
 
     /**

@@ -13,10 +13,6 @@ export const COMPANY_CREATE_NOTICE_KEY = 'shuport:company-create-notice';
 // 文言を渡す sessionStorage のキー（lib/feedback.js。2026年12月15日 決定）
 export const QUEUED_TOAST_KEY = 'shuport:queued-toast';
 
-// 共通ナビを折りたたんだ状態を、画面を移っても保つための localStorage のキー。
-// レイアウト（layouts/app.blade.php）の head のスクリプトにも同じ値を書いている
-export const SIDEBAR_STATE_KEY = 'shuport:sidebar';
-
 // 業界（17区分。companies.industry のチェック制約）
 export const INDUSTRIES = [
     'メーカー（機械・電機・自動車）',

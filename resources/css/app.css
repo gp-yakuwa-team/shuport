@@ -42,6 +42,14 @@
     --color-error-solid: #dc2626;
     --color-error-solid-text: #ffffff;
 
+    /* 共通レイアウト（ヘッダー・共通ナビ）の色。2026-12-18 の共通レイアウトの指示書の値のうち、
+       上のトークンに無いものだけを足す（文書の改訂待ち） */
+    --color-nav-line: #d1d5db; /* アイコンの枠線・ヘッダーの下の線・区切り線 */
+    --color-nav-line-strong: #9ca3af; /* カーソルを合わせたときのアイコンとタブの枠線 */
+    --color-nav-icon: #4b5563; /* 選んでいない画面のアイコン */
+    --color-nav-label: #1d4ed8; /* 画面名のタブの文字 */
+    --color-avatar-line: #bfdbfe; /* アカウントの丸の枠線 */
+
     --spacing-space-1: 4px;
     --spacing-space-2: 8px;
     --spacing-space-3: 12px;
@@ -57,19 +65,122 @@
     --radius-lg: 12px;
 }
 
-/* 共通ナビ（PC の左サイドバー）の幅。画面の幅に対する割合で決め、狭すぎ・広すぎは下限・上限で止める
-   （coding-rules.md の --sidebar-width。2026-12-02 の決定で 240px 固定から変更） */
+/* 共通ナビ（PC の左サイドバー）の幅。アイコンだけを並べる幅にする（coding-rules.md の --sidebar-width。
+   2026-12-18 の共通レイアウトの指示書で 72px に変更。文書の改訂待ち）。
+   画面の下に固定するボタンの帯（マイページ・ES作成）も、この幅だけ左をあける */
 :root {
-    --sidebar-width: clamp(220px, 15vw, 300px);
+    --sidebar-width: 72px;
 }
 
-/* 共通ナビを折りたたんだとき（html の data-sidebar="collapsed"。resources/js/lib/nav.js）は、
-   ロゴのアイコンだけの幅にする。nav-collapsed: は、折りたたみ中だけ効かせるクラスに付ける */
-:root[data-sidebar='collapsed'] {
-    --sidebar-width: 56px;
+/* 幅 640px 以下（共通レイアウトの指示書 5章：ヘッダーの利用者名を隠し、ロゴを小さくする） */
+@custom-variant narrow (@media (max-width: 640px));
+
+/* 共通レイアウトの格子（resources/views/layouts/app.blade.php）。1列目がサイドバー、1行目が高さ 64px のヘッダー */
+.app-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: 64px minmax(0, 1fr);
+    min-height: 100vh;
 }
 
-@custom-variant nav-collapsed (&:where([data-sidebar='collapsed'] *));
+/* 共通ナビのアイコンボタン。状態ごとの色は、共通レイアウトの指示書 6章の表のとおり
+   （選択中の背景は、指示書の #EFF6FF ではなく、トークンの --color-selected-bg を使う。指示書 2章：トークンを優先する） */
+.app-nav-link {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--color-nav-line);
+    border-radius: var(--radius-md);
+    color: var(--color-nav-icon);
+    transition:
+        background-color 0.15s,
+        color 0.15s,
+        border-color 0.15s;
+}
+
+.app-nav-link:hover,
+.app-nav-link:focus-visible {
+    border-color: var(--color-nav-line-strong);
+    background-color: var(--color-border);
+    color: var(--color-text-primary);
+    /* 画面名のタブが出ている間は、右の角を丸めず、アイコンとタブをつなげて見せる */
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.app-nav-link:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+}
+
+/* 選択中は、カーソルを合わせても選択中の色のまま（上の :hover より後に書く） */
+.app-nav-link[aria-current='page'] {
+    border-color: var(--color-brand);
+    background-color: var(--color-selected-bg);
+    color: var(--color-brand);
+}
+
+/* 選択バー。ボタンの上下から 10px 内側で、サイドバーの左端に接する（位置はボタンの枠線 1px の内側から測る） */
+.app-nav-link[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: -13px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--color-brand);
+}
+
+/* 画面名のタブ。アイコンの裏に左端を 12px 重ね、右へ伸ばす。重なり順はアイコンの後ろ・メイン領域の前
+   （サイドバーの nav が z-index を持つので、その中で -1 にする）。左から 14px スライドしながら 0.2 秒で出す */
+.app-nav-tab {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: calc(100% - 11px);
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 16px 0 26px;
+    border: 1px solid var(--color-nav-line-strong);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background-color: var(--color-bg-surface);
+    color: var(--color-nav-label);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-14px, -50%);
+    transition:
+        opacity 0.2s ease-out,
+        transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+        visibility 0.2s;
+}
+
+.app-nav-link[aria-current='page'] .app-nav-tab {
+    border-color: var(--color-brand);
+}
+
+.app-nav-link:hover .app-nav-tab,
+.app-nav-link:focus-visible .app-nav-tab {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(0, -50%);
+}
+
+/* 動きを減らす設定の端末では、スライドせずにすぐ出す */
+@media (prefers-reduced-motion: reduce) {
+    .app-nav-link,
+    .app-nav-tab {
+        transition: none;
+    }
+}
 
 /* No.8 カレンダーの格子（resources/js/screens/calendar.js が付けるクラス） */
 #calendar-grid {

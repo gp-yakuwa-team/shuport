@@ -31,8 +31,8 @@ class TaskListPageTest extends TestCase
             'data-filter="open" aria-pressed="false">未完了<',
             'data-filter="done" aria-pressed="false">完了済み<',
         ], false);
-        // 見出しの横のボタンは「追加」（2026-12-15 の指示）
-        $this->assertMatchesRegularExpression('/タスク一覧<\/h1>\s*<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
+        // 画面の上のボタンは「追加」（2026-12-15 の指示）。本文の見出しは置かず、ボタンを右に寄せる（2026-12-18 の指示）
+        $this->assertMatchesRegularExpression('/<div class="flex flex-wrap items-center justify-end gap-3">\s*<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
     }
 
     public function test_filter_panel_is_closed_at_first(): void

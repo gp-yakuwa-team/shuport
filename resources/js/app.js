@@ -1,5 +1,5 @@
 import { requireSession, startInactivityWatch } from './lib/session.js';
-import { setupNav, setupSidebarToggle } from './lib/nav.js';
+import { setupNav } from './lib/nav.js';
 import { showQueuedToast } from './lib/feedback.js';
 
 // 画面ごとの処理の入口。レイアウトの body[data-page] で振り分ける。
@@ -33,7 +33,6 @@ const page = document.body?.dataset.page;
 if (page && pages[page]) {
     (async () => {
         if (PROTECTED.includes(page)) {
-            setupSidebarToggle();
             // ログイン後の画面は、セッションが無ければログイン画面へ（3.4 1-3）
             const session = await requireSession();
             if (!session) return;

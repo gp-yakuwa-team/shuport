@@ -15,8 +15,7 @@
     <div class="mx-auto max-w-280">
         <div class="mb-5 flex items-center justify-between">
             <div>
-                <h1 class="text-[22px] font-bold text-navy">企業一覧</h1>
-                <p class="mt-1 text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。</p>
+                <p class="text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。</p>
             </div>
             <a href="{{ route('companies.create') }}" class="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm">＋ 追加</a>
         </div>

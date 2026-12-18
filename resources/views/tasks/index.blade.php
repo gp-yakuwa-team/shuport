@@ -7,14 +7,13 @@
     {{-- No.9（詳細設計書 第4章）。一覧は API-32、完了の切り替えは API-34。処理は resources/js/screens/tasks.js。
          期限の区分（期限切れ・3日以内・それ以降）、完了済みの年・月のフォルダ、件数、「絞り込み・並び替え」、
          「2月1日(月)」の形の日付、空の状態、「元に戻す」は、2026-12-10 の指示で画像に合わせた（文書の改訂待ち）。
-         見出しの横のボタンの「追加」は、2026-12-15 の指示（企業一覧の「＋ 追加」とそろえた。文書の改訂待ち） --}}
+         画面の上のボタンの「追加」は、2026-12-15 の指示（企業一覧の「＋ 追加」とそろえた。文書の改訂待ち） --}}
     @php
         $chip = 'h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-navy aria-pressed:bg-brand-bg aria-pressed:text-navy';
         $row = 'flex h-11 cursor-pointer list-none items-center gap-3 rounded text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden';
     @endphp
     <div class="@container mx-auto max-w-[960px]">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <h1 class="text-[22px] font-bold text-navy">タスク一覧</h1>
+        <div class="flex flex-wrap items-center justify-end gap-3">
             <button type="button" data-add-task class="inline-flex h-10 items-center gap-2 rounded-lg bg-navy px-4 text-sm font-bold text-white outline-none transition hover:bg-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                 <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
                 追加

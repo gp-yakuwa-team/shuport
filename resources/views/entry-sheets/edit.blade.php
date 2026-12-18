@@ -21,9 +21,7 @@
          2026-12-03 の指示で画像に合わせた（文書の改訂待ち）。
          見出しの上の「戻る」は、2026-12-15 の指示で置かない（文書の改訂待ち） --}}
     <div class="mx-auto max-w-[960px] pb-28">
-        <h1 class="text-[22px] font-bold text-navy">{{ $heading }}</h1>
-
-        <div class="mt-6 grid gap-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:grid-cols-[280px_1fr]">
+        <div class="grid gap-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:grid-cols-[280px_1fr]">
             <div>
                 <label for="es-company-input" class="flex items-center gap-2 text-sm font-bold text-navy">対象企業 <span class="{{ $badge }}">必須</span></label>
                 {{-- 自分が登録した企業から選ぶ（API-18）。保存した ES では変えられない。

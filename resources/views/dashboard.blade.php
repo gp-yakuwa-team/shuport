@@ -5,8 +5,7 @@
 
 @section('content')
     <div class="mx-auto max-w-[1120px]">
-        <div class="flex items-center justify-between">
-            <h1 class="text-[22px] font-bold text-navy">ダッシュボード</h1>
+        <div class="flex items-center justify-end">
             <a href="{{ route('calendar') }}" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:border-brand hover:text-brand">カレンダー</a>
         </div>
 
