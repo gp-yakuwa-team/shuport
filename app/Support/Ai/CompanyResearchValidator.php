@@ -3,6 +3,7 @@
 namespace App\Support\Ai;
 
 use App\Models\Company;
+use Normalizer;
 
 /**
  * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）。
@@ -21,7 +22,7 @@ final class CompanyResearchValidator
 
     public const ANALYSIS_LABEL = 'AI分析情報';
 
-    private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'];
+    private const TOP_KEYS = ['company_name', 'identified_company', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'];
 
     private const TAG = '/\[(?:電話番号|学校名|住所|メールアドレス|郵便番号|URL\d+)\]/u';
 
@@ -52,7 +53,7 @@ final class CompanyResearchValidator
      *
      * @throws InvalidAiResponseException
      */
-    public function validate(array $data, string $inputCompanyName, array $groundingMetadata, string $todayJst, string $model): array
+    public function validate(array $data, string $inputCompanyName, string $inputIndustry, array $groundingMetadata, string $todayJst, string $model): array
     {
         $this->errors = [];
         $this->warnings = [];
@@ -64,7 +65,7 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
         }
 
-        /** @var array{company_name: string, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
+        /** @var array{company_name: string, identified_company: array{name: string, industry: string, official_site_url: string}, business_overview: array<string, mixed>, strengths: list<array<string, mixed>>, weaknesses: list<array<string, mixed>>, selection_flow: array<string, mixed>, interview_questions: list<array<string, mixed>>, sources: list<array<string, mixed>>} $data */
 
         // R-P01-09：検索候補も引用もない（grounded_unverified の発生条件はこれだけ。
         // grounded の印は整形結果の自己申告ではなく、この確認で決める）
@@ -72,9 +73,22 @@ final class CompanyResearchValidator
             throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
         }
 
-        // R-P01-13：別の企業の研究結果を保存しない
+        // R-P01-13：別の企業の研究結果を保存しない。
+        // 対象企業を特定できなかった応答は、会社名の照合より先に落とす。
+        $identified = $data['identified_company'];
+
+        if (trim((string) $identified['name']) === '') {
+            throw new InvalidAiResponseException('gemini_invalid_response', ['/identified_company/name: company not identified']);
+        }
+
         if (Company::normalizeName($data['company_name']) !== Company::normalizeName($inputCompanyName)) {
-            throw new InvalidAiResponseException('gemini_invalid_response', ['/company_name: does not match the input company name']);
+            // 名前の形が違う場合は、同定情報（業種と公式サイト）で同じ会社か確かめる。
+            // 証拠が揃えば表記ゆれとして通し、揃わなければ別の企業として保存しない。
+            if (! $this->identityEvidenceMatches($data, $inputIndustry)) {
+                throw new InvalidAiResponseException('gemini_invalid_response', ['/company_name: does not match the input company name']);
+            }
+
+            $this->warnings[] = '/company_name: differs from the input company name but identity evidence matches';
         }
 
         $year = substr($todayJst, 0, 4);
@@ -92,6 +106,88 @@ final class CompanyResearchValidator
         $data['meta'] = self::serverMeta($model);
 
         return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
+    }
+
+    /**
+     * 名前の形が入力と違う場合に、同じ会社だと言える証拠が揃っているか。
+     * 出力の中での整合（company_name と同定した正式名が同じ会社を指すこと）、
+     * 業種の一致、公式サイトのドメインが出典に含まれることの3つをすべて要求する。
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function identityEvidenceMatches(array $data, string $inputIndustry): bool
+    {
+        $identified = $data['identified_company'] ?? null;
+
+        if (! is_array($identified)) {
+            return false;
+        }
+
+        if (Company::normalizeName((string) ($identified['name'] ?? '')) !== Company::normalizeName((string) ($data['company_name'] ?? ''))) {
+            return false;
+        }
+
+        $input = self::normalizeIndustry($inputIndustry);
+        $found = self::normalizeIndustry((string) ($identified['industry'] ?? ''));
+
+        if ($input === '' || $found === '' || mb_strlen($input) < 2 || mb_strlen($found) < 2) {
+            return false;
+        }
+
+        if (! str_contains($input, $found) && ! str_contains($found, $input)) {
+            return false;
+        }
+
+        $domain = self::registrableDomain((string) ($identified['official_site_url'] ?? ''));
+
+        if ($domain === '') {
+            return false;
+        }
+
+        foreach ($data['sources'] ?? [] as $source) {
+            if (is_array($source) && self::registrableDomain((string) ($source['url'] ?? '')) === $domain) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** 業種の照合用に、NFKC・空白の除去・小文字化で整える（Company::normalizeName の手順1・2と同じ）。 */
+    private static function normalizeIndustry(string $value): string
+    {
+        $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
+        $value = is_string($normalized) ? $normalized : $value;
+
+        return mb_strtolower(preg_replace('/\s+/u', '', $value) ?? $value);
+    }
+
+    /**
+     * URL から登録ドメイン（www とサブドメインを除いた本体）を取り出す。
+     * co.jp などの第2レベルドメインは3ラベルで取る。取り出せなければ空文字。
+     */
+    private static function registrableDomain(string $url): string
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            return '';
+        }
+
+        $labels = explode('.', mb_strtolower($host));
+
+        if (($labels[0] ?? '') === 'www') {
+            array_shift($labels);
+        }
+
+        $jpSecondLevel = ['co.jp', 'or.jp', 'ne.jp', 'ac.jp', 'go.jp', 'ed.jp', 'gr.jp', 'lg.jp', 'ad.jp'];
+        $take = in_array(implode('.', array_slice($labels, -2)), $jpSecondLevel, true) ? 3 : 2;
+
+        if (count($labels) < $take) {
+            return '';
+        }
+
+        return implode('.', array_slice($labels, -$take));
     }
 
     /**
@@ -244,6 +340,14 @@ final class CompanyResearchValidator
 
         /** @var array<string, mixed> $data */
         $this->string($data['company_name'], '/company_name', 120);
+
+        if ($this->object($data['identified_company'], '/identified_company', ['name', 'industry', 'official_site_url'])) {
+            /** @var array<string, mixed> $identified */
+            $identified = $data['identified_company'];
+            $this->string($identified['name'], '/identified_company/name', 120);
+            $this->string($identified['industry'], '/identified_company/industry', 120);
+            $this->string($identified['official_site_url'], '/identified_company/official_site_url', 500);
+        }
         $this->factShape($data['business_overview'], '/business_overview');
         $this->factShape($data['selection_flow'], '/selection_flow');
         $this->factShape($data['job_info'], '/job_info');

@@ -1,9 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object", "additionalProperties": false,
-  "required": ["company_name","business_overview","strengths","weaknesses","selection_flow","interview_questions","sources","job_info"],
+  "required": ["company_name","identified_company","business_overview","strengths","weaknesses","selection_flow","interview_questions","sources","job_info"],
   "properties": {
     "company_name": {"type": "string", "maxLength": 120},
+    "identified_company": {
+      "description": "1段目が調べた会社の同定情報。冒頭に書かれた正式名・業種・公式サイトのURLをそのまま入れる。対象企業を特定できなかった場合は、name を空文字にする。",
+      "type": "object", "additionalProperties": false,
+      "required": ["name","industry","official_site_url"],
+      "properties": {
+        "name": {"type": "string", "maxLength": 120},
+        "industry": {"type": "string", "maxLength": 120},
+        "official_site_url": {"type": "string", "maxLength": 500, "pattern": "^$|^https://"}
+      }
+    },
     "job_info": {"description": "募集要項。材料の中でいちばん新しい年度の募集要項の内容を入れる。その年度のものが無く古い年度のものしか材料が無い場合は、冒頭に「※この募集要項は○○年度のものです」の形で年度を明記してから内容を書く。年度が材料から確かめられない場合は、年度を推測で書かない。", "$ref": "#/$defs/factText"},
     "business_overview": {"$ref": "#/$defs/factText"},
     "strengths": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/analysisText"}},

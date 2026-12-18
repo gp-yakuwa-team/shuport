@@ -22,6 +22,7 @@ class CompanyResearchValidatorTest extends TestCase
     {
         return [
             'company_name' => '株式会社サンプル精機',
+            'identified_company' => ['name' => '株式会社サンプル精機', 'industry' => '製造業', 'official_site_url' => 'https://example.invalid/'],
             'business_overview' => ['text' => '精密部品の設計・製造を行う企業。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
             'strengths' => [['text' => '一品物の設計対応力を強みとする。', 'label' => CompanyResearchValidator::ANALYSIS_LABEL]],
             'weaknesses' => [['text' => '公開情報が少ない。', 'label' => CompanyResearchValidator::ANALYSIS_LABEL]],
@@ -39,7 +40,7 @@ class CompanyResearchValidatorTest extends TestCase
      */
     private function validate(array $data, array $grounding = self::GROUNDING): array
     {
-        return (new CompanyResearchValidator)->validate($data, '株式会社サンプル精機', $grounding, self::TODAY, 'gemini-3.5-flash-lite');
+        return (new CompanyResearchValidator)->validate($data, '株式会社サンプル精機', '製造業', $grounding, self::TODAY, 'gemini-3.5-flash-lite');
     }
 
     private function assertRejected(string $reason, callable $callback): void
@@ -148,6 +149,55 @@ class CompanyResearchValidatorTest extends TestCase
 
         // UT-P01-07（R-P01-13）
         $this->assertRejected('gemini_invalid_response', fn () => $this->validate($data));
+    }
+
+    public function test_variant_name_with_identity_evidence_passes(): void
+    {
+        $data = $this->response();
+        // 表記ゆれ（カナ表記）で会社名の文字列は一致しないが、同定情報が同じ会社を指す
+        $data['company_name'] = 'サンプルセイキ';
+        $data['identified_company'] = ['name' => 'サンプルセイキ', 'industry' => '製造業', 'official_site_url' => 'https://example.invalid/'];
+
+        // R-P01-13（表記ゆれは、業種の一致と公式サイトのドメインが出典に含まれることで通す）
+        $validated = $this->validate($data);
+        $this->assertContains('/company_name: differs from the input company name but identity evidence matches', $validated['warnings']);
+    }
+
+    public function test_variant_name_without_official_site_is_rejected(): void
+    {
+        $data = $this->response();
+        $data['company_name'] = 'サンプルセイキ';
+        $data['identified_company'] = ['name' => 'サンプルセイキ', 'industry' => '製造業', 'official_site_url' => ''];
+
+        $this->assertRejected('gemini_invalid_response', fn () => $this->validate($data));
+    }
+
+    public function test_variant_name_with_mismatched_industry_is_rejected(): void
+    {
+        $data = $this->response();
+        $data['company_name'] = 'サンプルセイキ';
+        $data['identified_company'] = ['name' => 'サンプルセイキ', 'industry' => '小売業', 'official_site_url' => 'https://example.invalid/'];
+
+        $this->assertRejected('gemini_invalid_response', fn () => $this->validate($data));
+    }
+
+    public function test_inconsistent_identified_name_is_rejected(): void
+    {
+        $data = $this->response();
+        // company_name と同定した正式名が別の会社を指す（出力の中で食い違う）場合は通さない
+        $data['company_name'] = 'サンプルセイキ';
+        $data['identified_company'] = ['name' => '株式会社ベツモノ', 'industry' => '製造業', 'official_site_url' => 'https://example.invalid/'];
+
+        $this->assertRejected('gemini_invalid_response', fn () => $this->validate($data));
+    }
+
+    public function test_company_not_identified_is_rejected(): void
+    {
+        $data = $this->response();
+        $data['identified_company'] = ['name' => '', 'industry' => '', 'official_site_url' => ''];
+
+        $errors = $this->rejectedErrors('gemini_invalid_response', fn () => $this->validate($data));
+        $this->assertContains('/identified_company/name: company not identified', $errors);
     }
 
     public function test_empty_source_title_is_rejected(): void
