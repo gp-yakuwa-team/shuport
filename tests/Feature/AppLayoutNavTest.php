@@ -60,6 +60,27 @@ class AppLayoutNavTest extends TestCase
         $response->assertSee('aria-label="ログアウト"', false);
     }
 
+    public function test_logout_asks_for_confirmation_in_a_closed_dialog(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        // ログアウトする前に確認する（2026-12-18 の指示）。ダイアログは初めは閉じておき、画面の処理が開く
+        preg_match('#<dialog id="logout-dialog"[^>]*>#', (string) $response->getContent(), $dialog);
+        $this->assertNotEmpty($dialog);
+        $this->assertDoesNotMatchRegularExpression('/\sopen[\s>=]/', $dialog[0]);
+        $response->assertSeeInOrder([
+            '<dialog id="logout-dialog"',
+            'ログアウトしますか？',
+            '<form method="dialog"',
+            '<button value="cancel" autofocus',
+            '>キャンセル</button>',
+            '<button value="logout"',
+            '>ログアウト</button>',
+            '</dialog>',
+        ], false);
+    }
+
     public function test_layout_has_a_hidden_toast_area(): void
     {
         $response = $this->get('/dashboard');

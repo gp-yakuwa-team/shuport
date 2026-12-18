@@ -16,8 +16,16 @@ export function setupNav(session) {
         initial.textContent = (session?.user?.email ?? '').charAt(0).toUpperCase();
     }
 
+    // ログアウトする前に、確認のダイアログを出す（2026-12-18 の指示）。「ログアウト」を押したときだけ進む。
+    // Esc キーでは returnValue が変わらないので、開く前に空にしておく
     const logout = document.getElementById('nav-logout');
-    logout?.addEventListener('click', async () => {
+    const dialog = document.getElementById('logout-dialog');
+    logout?.addEventListener('click', () => {
+        dialog.returnValue = '';
+        dialog.showModal();
+    });
+    dialog?.addEventListener('close', async () => {
+        if (dialog.returnValue !== 'logout') return;
         logout.disabled = true;
         try {
             await supabase?.auth.signOut({ scope: 'local' });

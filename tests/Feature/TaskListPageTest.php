@@ -94,7 +94,8 @@ class TaskListPageTest extends TestCase
             '企業<span', '任意</span>', 'id="task-company" type="text" role="combobox"', 'placeholder="企業名の一部を入力して選ぶ"',
             '保存</button>',
         ], false);
-        $response->assertDontSee('キャンセル');
+        // 共通レイアウトのログアウトの確認（2026-12-18 の指示）の「キャンセル」は、この画面のものではないので除いて確かめる
+        $this->assertStringNotContainsString('キャンセル', (string) preg_replace('#<dialog id="logout-dialog".*?</dialog>#s', '', (string) $response->getContent()));
         // エラーと期限の注意は、入力を受けてから項目の直下に出す
         foreach (['task-title-error', 'task-due-date-error', 'task-due-past', 'task-company-error'] as $id) {
             $this->assertMatchesRegularExpression('/<p id="'.$id.'"[^>]* hidden>/', $response->getContent());

@@ -100,5 +100,16 @@
     <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
         <div id="app-toast" class="pointer-events-auto max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden></div>
     </div>
+    {{-- ログアウトする前の確認（2026-12-18 の指示。文書の改訂待ち）。開くのは resources/js/lib/nav.js。
+         見た目は企業一覧の削除の確認（companies/index.blade.php の company-delete-dialog）にそろえる。
+         開いたときは「キャンセル」を選んだ状態にし、Esc キーと「キャンセル」で閉じる --}}
+    <dialog id="logout-dialog" aria-labelledby="logout-dialog-title"
+        class="m-auto w-[400px] max-w-[calc(100%-2rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/45">
+        <h2 id="logout-dialog-title" class="text-lg font-bold">ログアウトしますか？</h2>
+        <form method="dialog" class="mt-5 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <button value="cancel" autofocus class="h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">キャンセル</button>
+            <button value="logout" class="h-11 cursor-pointer rounded-xl bg-navy px-5 text-sm font-bold text-white outline-none transition hover:bg-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ログアウト</button>
+        </form>
+    </dialog>
 </body>
 </html>
