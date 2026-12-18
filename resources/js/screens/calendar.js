@@ -60,7 +60,8 @@ export default async function init() {
     let events = [];
 
     const grid = document.getElementById('calendar-grid');
-    const bands = document.getElementById('calendar-bands');
+    // 日をまたぐ予定の帯を置く場所（週・日表示では、曜日と日にちの見出しの直下に枠の中で作る）
+    let bandsSlot = null;
     const list = document.getElementById('event-list');
     const title = document.getElementById('calendar-title');
     const year = document.getElementById('calendar-year');
@@ -159,12 +160,25 @@ export default async function init() {
         monthWeeks = [];
         grid.classList.toggle('calendar-day-view', view === 'day');
         grid.classList.toggle('calendar-week-view', view === 'week');
-        if (bands) {
-            bands.hidden = view === 'month';
-            bands.replaceChildren();
-        }
+        bandsSlot = null;
 
         if (view === 'day') {
+            // 曜日と日にちの見出しを、時間の枠の上に置く（週表示の見出しと同じ形）
+            const dayHead = el('div', null, { class: 'calendar-hour-row' });
+            dayHead.append(el('span', '', { class: 'calendar-hour-label' }));
+            const { d } = parseDateStr(cursor);
+            const dayWeekday = el('button', null, { type: 'button', class: 'calendar-weekday-button' });
+            dayWeekday.append(
+                el('span', WEEKDAYS[weekdayOf(cursor)], { class: 'calendar-weekday-name' }),
+                el('span', `${d}日`, { class: 'calendar-weekday-date' }),
+            );
+            dayWeekday.onclick = () => openEventForm({ date: cursor, onSaved: afterSave, onOverlap: showOverlap });
+            if (cursor === todayJst()) dayWeekday.classList.add('is-today');
+            dayHead.append(dayWeekday);
+            grid.append(dayHead);
+            bandsSlot = el('div', null, { class: 'calendar-bands-slot' });
+            bandsSlot.hidden = true;
+            grid.append(bandsSlot);
             for (let hour = 0; hour < 24; hour += 1) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 const row = el('div', null, { class: 'calendar-hour-row' });
@@ -200,7 +214,12 @@ export default async function init() {
                 if (dateStr === todayJst()) weekday.classList.add('is-today');
                 grid.append(weekday);
             }
-            for (let hour = 0; hour < 24; hour += 3) {
+            // 日をまたぐ予定の帯の場所は、見出しの直下に枠の1行として作る
+            bandsSlot = el('div', null, { class: 'calendar-bands-slot' });
+            bandsSlot.style.gridColumn = '1 / -1';
+            bandsSlot.hidden = true;
+            grid.append(bandsSlot);
+            for (let hour = 0; hour < 24; hour += 1) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 grid.append(el('span', time, { class: 'calendar-hour-label' }));
                 for (let i = 0; i < 7; i += 1) {
@@ -279,7 +298,7 @@ export default async function init() {
         }
         if (view === 'week') {
             const { start } = range();
-            for (let hour = 0; hour < 24; hour += 3) {
+            for (let hour = 0; hour < 24; hour += 1) {
                 const time = `${String(hour).padStart(2, '0')}:00`;
                 for (let i = 0; i < 7; i += 1) {
                     const dateStr = addDays(start, i);
@@ -288,10 +307,9 @@ export default async function init() {
                     events
                         .filter((e) => e.start_at.slice(0, 10) === dateStr)
                         .filter((e) => !isBandEvent(e))
-                        .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
-                        .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
+                        .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
                         .forEach((event) => {
-                            appendHourEvent(lane, event, hour, 3);
+                            appendHourEvent(lane, event, hour, 1);
                             lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
                             lane.onclick = () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap });
                         });
@@ -359,7 +377,6 @@ export default async function init() {
 
     function renderMultiDayBands() {
         if (view === 'month') {
-            if (bands) bands.hidden = true;
             // カレンダーの枠はそのままにして、予定の層を上に重ねる。日をまたぐ予定は週の層の上に1本で置き、
             // ふつうの予定はその下に流れるよう、マスの上の余白を層の高さぶん空ける
             const bandEvents = events
@@ -417,9 +434,8 @@ export default async function init() {
             });
             return;
         }
-        if (!bands) return;
-        bands.replaceChildren();
-        bands.hidden = false;
+        if (!bandsSlot) return;
+        bandsSlot.replaceChildren();
         const { start, end } = range();
         const multiDayEvents = events.filter((event) => {
             if (!isBandEvent(event)) return false;
@@ -428,12 +444,13 @@ export default async function init() {
             return eventStart <= end && eventEnd >= start;
         });
         if (multiDayEvents.length === 0) {
-            bands.hidden = true;
+            bandsSlot.hidden = true;
             return;
         }
-        bands.hidden = false;
+        bandsSlot.hidden = false;
         if (view === 'week') {
-            // 週の帯は、予定ごとに箱で囲わず、1つの格子にまとめて置く（Google カレンダーと同じ形）。
+            // 週の帯は、枠（列の線）を全部描いてから、帯だけをその上に重ねる（月表示と同じ作り）。
+            // 帯を枠のマスとして置くと帯の幅だけ列の線が消えるため、線は枠の側に残す。
             // 重なる予定だけ段を分け、重ならない予定は同じ段に並べる
             const sorted = [...multiDayEvents].sort(
                 (a, b) =>
@@ -441,19 +458,12 @@ export default async function init() {
                     effectiveEndDate(b).localeCompare(effectiveEndDate(a)),
             );
             const laneEnds = [];
-            const bandGrid = el('div', null, { class: 'calendar-band-grid-week' });
+            const placements = [];
             sorted.forEach((event) => {
                 const eventStart = event.start_at.slice(0, 10);
                 const eventEnd = effectiveEndDate(event);
                 const visibleStart = eventStart < start ? start : eventStart;
                 const visibleEnd = eventEnd > end ? end : eventEnd;
-                const eventStartInfo = parseDateStr(eventStart);
-                const eventEndInfo = parseDateStr(eventEnd);
-                const eventRange = `${eventStartInfo.m}/${eventStartInfo.d} 〜 ${eventEndInfo.m}/${eventEndInfo.d}`;
-                const band = el('button', `${eventRange} ${event.title}`, { type: 'button', class: 'calendar-band calendar-band-week', 'data-event-id': event.id });
-                band.addEventListener('click', () =>
-                    openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
-                );
                 let startIndex = 0;
                 let endIndex = 6;
                 for (let i = 0; i < 7; i += 1) {
@@ -464,11 +474,31 @@ export default async function init() {
                 let lane = laneEnds.findIndex((laneEnd) => laneEnd < eventStart);
                 if (lane === -1) lane = laneEnds.length;
                 laneEnds[lane] = eventEnd;
+                placements.push({ event, startIndex, endIndex, lane });
+            });
+            const area = el('div', null, { class: 'calendar-band-area' });
+            const frame = el('div', null, { class: 'calendar-band-frame' });
+            for (let l = 0; l < laneEnds.length; l += 1) {
+                frame.append(el('div', null, { class: 'calendar-band-frame-label' }));
+                for (let i = 0; i < 7; i += 1) {
+                    frame.append(el('div', null, { class: 'calendar-band-frame-cell' }));
+                }
+            }
+            const overlay = el('div', null, { class: 'calendar-band-overlay' });
+            placements.forEach(({ event, startIndex, endIndex, lane }) => {
+                const eventStartInfo = parseDateStr(event.start_at.slice(0, 10));
+                const eventEndInfo = parseDateStr(effectiveEndDate(event));
+                const eventRange = `${eventStartInfo.m}/${eventStartInfo.d} 〜 ${eventEndInfo.m}/${eventEndInfo.d}`;
+                const band = el('button', `${eventRange} ${event.title}`, { type: 'button', class: 'calendar-band calendar-overlay-bar', 'data-event-id': event.id });
+                band.addEventListener('click', () =>
+                    openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
+                );
                 band.style.gridColumn = `${startIndex + 2} / ${endIndex + 3}`;
                 band.style.gridRow = String(lane + 1);
-                bandGrid.append(band);
+                overlay.append(band);
             });
-            bands.append(bandGrid);
+            area.append(frame, overlay);
+            bandsSlot.append(area);
             return;
         }
         multiDayEvents.forEach((event) => {
@@ -481,7 +511,7 @@ export default async function init() {
             band.addEventListener('click', () =>
                 openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
             );
-            bands.append(band);
+            bandsSlot.append(band);
         });
     }
 

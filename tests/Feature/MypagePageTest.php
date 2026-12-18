@@ -38,10 +38,25 @@ class MypagePageTest extends TestCase
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">入学年月</legend>', false);
-        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">卒業・卒業見込年月</legend>', false);
+        $response->assertSee('<legend class="block text-caption font-bold text-text-secondary">年月</legend>', false);
         $response->assertSee('<legend class="block">取得年月</legend>', false);
-        $this->assertSame(5, substr_count($response->getContent(), 'type="month"'));
+        $this->assertSame(4, substr_count($response->getContent(), 'type="month"'));
+    }
+
+    public function test_education_row_has_a_type_choice_and_a_hidden_graduation_field(): void
+    {
+        $response = $this->get('/mypage');
+
+        $response->assertOk();
+        $response->assertSeeInOrder([
+            '<legend class="block text-caption font-bold text-text-secondary">区分</legend>',
+            'data-field="education_type"',
+            '<option value="入学">入学</option>',
+            '<option value="卒業">卒業</option>',
+            '<option value="卒業見込み">卒業見込み</option>',
+            '<option value="中退">中退</option>',
+            '<input type="hidden" data-field="graduation_ym">',
+        ], false);
     }
 
     public function test_profile_does_not_render_required_markers(): void
@@ -86,24 +101,28 @@ class MypagePageTest extends TestCase
         );
     }
 
-    public function test_qualification_choice_is_a_radio_pair_with_an_unselected_state(): void
+    public function test_qualification_choice_is_a_no_qualifications_checkbox(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        $response->assertSee('id="has-qual-yes" type="radio" name="has_qualifications" value="true"', false);
-        $response->assertSee('id="has-qual-no" type="radio" name="has_qualifications" value="false"', false);
-        $response->assertDontSee('type="checkbox"', false);
+        $response->assertSeeInOrder(['id="has-qual-no" type="checkbox"', '資格なし'], false);
+        $response->assertDontSee('id="has-qual-yes"', false);
+        $response->assertDontSee('type="radio"', false);
     }
 
-    public function test_save_result_is_not_a_banner(): void
+    public function test_save_result_is_a_banner_above_the_form(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
-        // 保存できたことは、画面の下のトーストで知らせる（2026年12月15日 決定）。フォームの上の帯は置かない
-        $response->assertDontSee('id="save-complete"', false);
-        $response->assertSee('id="app-toast"', false);
+        // 保存できたことは、フォームの上の帯で知らせる（チームの決定）
+        $response->assertSeeInOrder([
+            '<p id="save-complete"',
+            'role="status" hidden>',
+            '保存しました',
+            '<form id="profile-form"',
+        ], false);
     }
 
     public function test_mypage_has_copy_buttons(): void
