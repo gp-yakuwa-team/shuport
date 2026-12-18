@@ -15,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * 画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.2）。
  *
  * 厚生労働省の履歴書様式例と同じ見開きの形を A4 横1枚に縮小して印刷するようにし、1シート（シート名「履歴書」）の
- * 左半分（A〜H列）に個人情報の欄と学歴、右半分（J〜Q列）に免許・資格・自己PR・本人希望記入欄を置く。
+ * 左半分（A〜H列）に個人情報の欄と学歴、右半分（J〜Q列）に学歴の続き・免許・資格・「志望の動機、特技、好きな学科、アピールポイントなど」・本人希望記入欄を置く。
  * マイページの学歴・資格・自己PR だけを転記し、個人情報の欄と本人希望記入欄は完全な空欄。
  * 左右で行を共有するため、行の高さはすべて同じ（UNIT）にし、欄の高さは行の結合で作る。
  * 値はすべて文字列型で書き込み、表示形式も文字列（@）にして、
@@ -32,10 +32,13 @@ class ResumeExcelBuilder
     private const HALF_WIDTHS = [9, 5, 21, 6, 8, 9, 8, 16];
 
     /** 左右の間の列（I）の幅。 */
-    private const GUTTER_WIDTH = 4;
+    private const GUTTER_WIDTH = 8;
 
-    /** 左の学歴の行数（様式例と同じ）。超えた分は右の先頭に「学歴（続き）」として置く。 */
+    /** 左の学歴の行数（様式例と同じ）。超えた分は右の先頭の学歴の表に続ける。 */
     private const EDUCATION_ROWS_LEFT = 15;
+
+    /** 右の先頭の学歴の表の行数（様式例と同じく、右にも学歴の続きを書く行を置く）。 */
+    private const EDUCATION_ROWS_RIGHT = 6;
 
     private const QUALIFICATION_ROWS = 6;
 
@@ -73,17 +76,17 @@ class ResumeExcelBuilder
         $educationEnd = $row - 1;
         $notesEnd = $this->notes($sheet, $row) - 1;
 
-        // 右半分（下端を学歴の表の下端にそろえる。自己PR の欄が残りの高さを使う）
+        // 右半分（下端を学歴の表の下端にそろえる。志望の動機などの欄が残りの高さを使う）
+        $selfPr = (string) ($profile->self_pr ?? '');
+        $qualifications = $this->qualificationLines($profile);
+        $educationRows = $this->rightEducationRows(count($continued), count($qualifications), $educationEnd, $selfPr);
         $row = 1;
-        if ($continued !== []) {
-            $row = $this->table($sheet, self::RIGHT, $row, '学歴（続き）', $continued, 0);
+        if ($educationRows > 0) {
+            $row = $this->table($sheet, self::RIGHT, $row, '学歴', $continued, $educationRows);
         }
-        $row = $this->table($sheet, self::RIGHT, $row, '免許・資格',
-            $this->qualificationLines($profile), self::QUALIFICATION_ROWS);
+        $row = $this->table($sheet, self::RIGHT, $row, '免許・資格', $qualifications, self::QUALIFICATION_ROWS);
         $row++;
-        $requestRows = (1 + 3) * self::LINE_UNITS;
-        $selfPrRows = $educationEnd - $row - self::LINE_UNITS - 1 - $requestRows + 1;
-        $row = $this->selfPr($sheet, $row, (string) ($profile->self_pr ?? ''), $selfPrRows);
+        $row = $this->selfPr($sheet, $row, $selfPr, $this->selfPrRows($educationRows, count($qualifications), $educationEnd));
         $row++;
         $lastRow = max($notesEnd, $this->requests($sheet, $row));
 
@@ -199,12 +202,44 @@ class ResumeExcelBuilder
     }
 
     /**
-     * 自己PR（マイページの self_pr。1,000字まで）。欄の高さ（$rows 行）に収まる大きさの
+     * 右の先頭の学歴の表の行数。ふだんは EDUCATION_ROWS_RIGHT 行（続きが多ければその行数）。
+     * 志望の動機などの欄の文が 6pt でも入りきらないときだけ、学歴の空の行を減らして欄を広げる。
+     */
+    private function rightEducationRows(int $continued, int $qualifications, int $bottom, string $text): int
+    {
+        $needed = (int) ceil(($this->textLines($text, 6) * 6 * 1.35 + 8) / self::UNIT);
+        $candidates = range(max(self::EDUCATION_ROWS_RIGHT, $continued), $continued);
+        foreach ($candidates as $rows) {
+            if ($this->selfPrRows($rows, $qualifications, $bottom) >= $needed) {
+                return $rows;
+            }
+        }
+
+        return $continued;
+    }
+
+    /**
+     * 志望の動機などの欄に使える行の数（右半分の下端を $bottom にそろえたとき）。
+     */
+    private function selfPrRows(int $educationRows, int $qualifications, int $bottom): int
+    {
+        $used = ($educationRows > 0 ? (1 + $educationRows) * self::LINE_UNITS : 0)
+            + (1 + max(self::QUALIFICATION_ROWS, $qualifications)) * self::LINE_UNITS
+            + 1                                 // 資格の下の空き
+            + self::LINE_UNITS                  // 欄の見出し
+            + 1                                 // 欄の下の空き
+            + (1 + 3) * self::LINE_UNITS;       // 本人希望記入欄
+
+        return $bottom - $used;
+    }
+
+    /**
+     * 「志望の動機、特技、好きな学科、アピールポイントなど」の欄（中身はマイページの self_pr。1,000字まで）。欄の高さ（$rows 行）に収まる大きさの
      * 文字にする。6pt でも収まらないときだけ、欄の行を増やす。戻り値は次の空き行。
      */
     private function selfPr(Worksheet $sheet, int $row, string $text, int $rows): int
     {
-        $this->boxHeader($sheet, $row, '自己PR');
+        $this->boxHeader($sheet, $row, '志望の動機、特技、好きな学科、アピールポイントなど');
         $top = $row;
         $row += self::LINE_UNITS;
 
@@ -329,7 +364,7 @@ class ResumeExcelBuilder
     }
 
     /**
-     * A4 横の1枚に、左右の両方を縮小して収める。上は少し広めに空ける。
+     * A4 横の1枚に、左右の両方を縮小して収める。印刷しやすいように、左と上は広めに空ける。
      */
     private function printSettings(Worksheet $sheet, int $lastRow): void
     {
@@ -344,7 +379,7 @@ class ResumeExcelBuilder
             ->setFitToHeight(1)
             ->setHorizontalCentered(true);
         $sheet->getPageMargins()
-            ->setTop(0.8)->setBottom(0.4)->setLeft(0.5)->setRight(0.5)
+            ->setTop(0.9)->setBottom(0.4)->setLeft(0.9)->setRight(0.4)
             ->setHeader(0.2)->setFooter(0.2);
     }
 

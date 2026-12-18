@@ -268,7 +268,7 @@ class ResumeExcelApiTest extends TestCase
         $this->assertSame('履歴書', $sheet->getTitle());
         $values = $this->allValues($sheet);
         $this->assertContains('学歴', $values);
-        $this->assertContains('自己PR', $values);
+        $this->assertContains('志望の動機、特技、好きな学科、アピールポイントなど', $values);
     }
 
     public function test_personal_fields_are_completely_blank(): void
@@ -285,10 +285,11 @@ class ResumeExcelApiTest extends TestCase
             '※「性別」欄：記載は任意です。未記載とすることも可能です。',
             '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。',
         ], $this->sideValues($sheet, 'A', 'H'));
-        // 右半分：免許・資格・自己PR・本人希望記入欄
+        // 右半分：学歴（続きを書く行）・免許・資格・志望の動機などの欄・本人希望記入欄
         $this->assertSame([
+            '年', '月', '学歴',
             '年', '月', '免許・資格',
-            '自己PR',
+            '志望の動機、特技、好きな学科、アピールポイントなど',
             '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）',
         ], $this->sideValues($sheet, 'J', 'Q'));
         // 左右の間の列には何も入れない
@@ -311,11 +312,14 @@ class ResumeExcelApiTest extends TestCase
         $this->assertSame([], $sheet->getRowBreaks());
         $this->assertSame([], $sheet->getColumnBreaks());
 
-        // 上は下より広く空ける
-        $this->assertGreaterThan($sheet->getPageMargins()->getBottom(), $sheet->getPageMargins()->getTop());
+        // 印刷しやすいように、上は下より、左は右より広く空ける
+        $margins = $sheet->getPageMargins();
+        $this->assertGreaterThan($margins->getBottom(), $margins->getTop());
+        $this->assertGreaterThan($margins->getRight(), $margins->getLeft());
 
-        // 右半分の先頭は免許・資格。本人希望記入欄の下端は、学歴の表の下端にそろう
-        $this->assertSame('免許・資格', $sheet->getCell('L1')->getValue());
+        // 右半分の先頭は学歴（6行）、その下に免許・資格。本人希望記入欄の下端は、学歴の表の下端にそろう
+        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
+        $this->assertSame('免許・資格', $sheet->getCell('L15')->getValue());
         $this->assertBottomsAligned($sheet);
     }
 
@@ -335,11 +339,11 @@ class ResumeExcelApiTest extends TestCase
         $this->assertContains('第8学校 入学', $values);
         $this->assertContains('第8学校 卒業', $values);
 
-        // 左半分は15行まで。16行目は右半分の先頭の「学歴（続き）」に入り、その後に免許・資格が続く
+        // 左半分は15行まで。16行目は右半分の先頭の学歴の表に入り、その後に免許・資格が続く
         $this->assertNotContains('第8学校 卒業', $this->sideValues($sheet, 'A', 'H'));
-        $this->assertSame('学歴（続き）', $sheet->getCell('L1')->getValue());
+        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
         $this->assertSame('第8学校 卒業', $sheet->getCell('L3')->getValue());
-        $this->assertSame('免許・資格', $sheet->getCell('L5')->getValue());
+        $this->assertSame('免許・資格', $sheet->getCell('L15')->getValue());
     }
 
     public function test_education_of_fifteen_lines_has_no_continuation(): void
@@ -353,9 +357,11 @@ class ResumeExcelApiTest extends TestCase
         ], range(1, 8));
         $this->putProfile(['academic_background' => json_encode($schools)]);
 
-        $values = $this->allValues($this->fetchSheet());
-        $this->assertContains('第8学校 卒業', $values);
-        $this->assertNotContains('学歴（続き）', $values);
+        $sheet = $this->fetchSheet();
+        $this->assertContains('第8学校 卒業', $this->sideValues($sheet, 'A', 'H'));
+        // 右半分の学歴の表は、空の行だけになる
+        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('L3')->getValue());
     }
 
     #[DataProvider('longSelfPrs')]
