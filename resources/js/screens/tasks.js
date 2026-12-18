@@ -251,10 +251,11 @@ export default async function init() {
         // 期限は右端に1行で並べる。行そのものの幅が狭い（448px 未満）ときだけ、タスク名の下に出す
         const item = el('li', '@container');
         item.dataset.taskId = task.id; // 保存した後に強調する行を探すため
-        const row = el('div', 'flex min-h-[67px]');
+        // 行は、チェックボックスの周りの余白も含めて、どこを押しても編集を開く。
+        // 完了の切り替えは、チェックボックスそのものを押したときだけ（2026-12-18 の指示）
+        const row = el('div', 'flex min-h-[67px] cursor-pointer transition hover:bg-slate-100 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-inset has-[button:focus-visible]:ring-brand');
 
-        // チェックの列は、上下左の余白まで完了の切り替えにする（少しずれて押しても、編集を開かない）
-        const hit = el('label', 'flex shrink-0 cursor-pointer items-center pl-6 pr-3');
+        const hit = el('div', 'flex shrink-0 items-center pl-6 pr-3');
         const checkbox = el('input', 'h-5 w-5 cursor-pointer accent-navy');
         checkbox.type = 'checkbox';
         checkbox.checked = saving.get(task.id) ?? task.is_done;
@@ -281,14 +282,15 @@ export default async function init() {
         due.append(date, dueBadge(task, left));
         main.append(names, due);
 
-        // チェックの列の右側は、どこを押しても編集を開く
-        const body = el('div', 'flex min-w-0 flex-1 cursor-pointer items-center py-2.5 pl-2 pr-6 transition hover:bg-slate-100 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-brand');
+        const body = el('div', 'flex min-w-0 flex-1 items-center py-2.5 pl-2 pr-6');
         body.append(main);
         let selectedBefore = '';
-        body.addEventListener('pointerdown', () => {
+        row.addEventListener('pointerdown', () => {
             selectedBefore = String(window.getSelection());
         });
-        body.addEventListener('click', (e) => {
+        row.addEventListener('click', (e) => {
+            // チェックボックスを押したときは、完了の切り替えだけを行う（下の list の change）
+            if (e.target.closest('[data-toggle]')) return;
             // コピーするために文字を選んだときは開かない（前から選んであった文字の上を押したときは開く）。
             // detail が 0 のときは、キーボードで押している
             const selected = String(window.getSelection());
