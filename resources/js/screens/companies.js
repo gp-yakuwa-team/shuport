@@ -34,6 +34,20 @@ export default async function init() {
     };
     const panel = setupCompanyFilter({ state, onChange: applyConditions });
 
+    // 検索・絞り込み・追加の操作バー（index.blade.php の company-toolbar。2026-12-18 の指示）。
+    // ヘッダーの下に固定されている間だけ data-stuck を付け、背景を白くして影を付ける。
+    // 見張る範囲の上端を、固定される位置（top）より 1px 下にする。固定されると操作バーの上の 1px が範囲の外に出て、
+    // 全体が見えている状態（intersectionRatio が 1）でなくなるので、それで見分ける
+    const toolbar = document.getElementById('company-toolbar');
+    const toolbarTop = parseFloat(getComputedStyle(toolbar).top) || 0;
+    new IntersectionObserver(
+        ([entry]) => {
+            const stuck = entry.intersectionRatio < 1 && entry.boundingClientRect.top <= toolbarTop + 1;
+            toolbar.toggleAttribute('data-stuck', stuck);
+        },
+        { rootMargin: `-${toolbarTop + 1}px 0px 0px 0px`, threshold: 1 },
+    ).observe(toolbar);
+
     function formatDate(value) {
         if (!value) return '—';
         const date = new Date(value);
