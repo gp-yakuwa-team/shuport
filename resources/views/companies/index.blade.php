@@ -12,25 +12,26 @@
         $chip = 'h-8 cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-pressed:border-navy aria-pressed:bg-brand-bg aria-pressed:text-navy';
         $row = 'flex h-11 cursor-pointer list-none items-center gap-3 rounded text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden';
     @endphp
-    <div class="mx-auto max-w-280">
-        <div class="mb-5 flex items-center justify-between">
-            <div>
-                <p class="text-sm text-slate-500">選考ステータス、企業情報、募集要項、企業研究、企業ごとのESを管理します。</p>
-            </div>
-            <a href="{{ route('companies.create') }}" class="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm">＋ 追加</a>
-        </div>
-
-        <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
-            <div class="relative flex flex-wrap items-end justify-between gap-3">
-                <div class="min-w-[200px] flex-1 md:max-w-[480px]">
-                    <label for="company-search" class="mb-2 block text-xs font-bold text-slate-600">企業名で検索</label>
+    {{-- 検索・絞り込み・並び替え・「＋ 追加」を1行にまとめた操作バー（2026-12-18 の指示。文書の改訂待ち）。
+         一覧をスクロールしても、ヘッダー（高さ 64px）のすぐ下に残す。説明文は置かない（2026-12-18 の指示）。
+         左右は main の余白（p-6）まで広げ、背景で下を通る一覧を隠す。上は -mt-3 で main の余白に重ね、
+         検索欄の上端をほかの画面の本文と同じ位置（ヘッダーの 24px 下）にそろえる。
+         重なり順は z-10：ヘッダー（z-30）と、共通ナビ（z-20）の画面名のタブより後ろにする。
+         固定されている間は、resources/js/lib/sticky-toolbar.js が data-stuck を付ける（背景を白くし、下に線と影を付ける） --}}
+    <div id="company-toolbar" class="sticky top-16 z-10 -mx-6 -mt-3 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
+        <div class="mx-auto max-w-280">
+            {{-- 幅が 640px 未満のときは、検索欄を1行目、絞り込みと「＋ 追加」を2行目（右寄せ）にする --}}
+            <div class="relative flex flex-wrap items-center gap-3">
+                <div class="min-w-[200px] flex-1 max-sm:basis-full md:max-w-[480px]">
+                    {{-- 見出しは画面に出さず、読み上げ用にだけ置く（入力欄の薄い文字で伝える） --}}
+                    <label for="company-search" class="sr-only">企業名で検索</label>
                     <div class="relative">
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-brand-light">⌕</span>
-                        <input id="company-search" type="search" maxlength="100" placeholder="企業名を入力" class="h-11 w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm outline-none focus:border-brand">
+                        <input id="company-search" type="search" maxlength="100" placeholder="企業名で検索" class="h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none focus:border-brand">
                     </div>
                 </div>
                 {{-- 絞り込み・並び替え。処理は resources/js/screens/companies-filter.js --}}
-                <div id="company-filter">
+                <div id="company-filter" class="ml-auto">
                     <button id="company-filter-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="company-filter-panel"
                         class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none transition hover:border-navy focus-visible:ring-2 focus-visible:ring-brand aria-expanded:border-navy aria-expanded:bg-brand-bg aria-expanded:text-navy data-active:border-navy data-active:bg-brand-bg data-active:text-navy">
                         <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"></path></svg>
@@ -39,7 +40,9 @@
                         <span id="company-filter-badge" class="min-w-5 rounded-full bg-navy px-1.5 text-center text-xs font-bold leading-5 text-white" hidden></span>
                         <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                     </button>
-                    <div id="company-filter-panel" role="dialog" aria-labelledby="company-filter-heading" class="absolute right-0 top-full z-10 mt-2 w-[320px] max-w-full scroll-mb-4 rounded-xl border border-slate-200 bg-white px-4 pb-2 pt-3 shadow-xl" hidden>
+                    {{-- 高さは画面に収まるまでにし、収まらないときはパネルの中でスクロールする
+                         （操作バーごと固定されているので、画面をスクロールしてもパネルの下は見えてこない） --}}
+                    <div id="company-filter-panel" role="dialog" aria-labelledby="company-filter-heading" class="absolute right-0 top-full z-10 mt-2 max-h-[calc(100dvh-12.5rem)] w-[320px] max-w-full scroll-mb-4 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white px-4 pb-2 pt-3 shadow-xl" hidden>
                         <div class="flex items-center justify-between">
                             <h2 id="company-filter-heading" class="text-base font-bold text-slate-900">絞り込み・並び替え</h2>
                             <button id="company-filter-close" type="button" title="閉じる" aria-label="閉じる" class="-mr-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-700 outline-none transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand">
@@ -93,9 +96,14 @@
                         </div>
                     </div>
                 </div>
+                <a href="{{ route('companies.create') }}" class="shrink-0 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm">＋ 追加</a>
             </div>
+        </div>
+    </div>
 
-            <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+    <div class="mx-auto max-w-280">
+        <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
                 {{-- data-can-delete は、体験用アカウントでないと分かってから画面の処理で付ける（決定14） --}}
                 <table id="company-table" class="group w-full table-fixed text-left">
                     <thead id="company-sort-headers" class="bg-slate-50">

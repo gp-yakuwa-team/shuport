@@ -4,7 +4,31 @@
 @section('page', 'mypage')
 
 @section('content')
-    <div class="mx-auto max-w-content-width pb-28">
+    {{-- プロフィールの種類のタブと「保存」を1行にまとめた操作バー（2026-12-18 の指示。文書の改訂待ち）。
+         入力欄をスクロールしても、ヘッダー（高さ 64px）のすぐ下に残す。作りは企業一覧の操作バー（companies/index.blade.php）と同じ。
+         「保存」は、画面の下に固定していた帯から移した（個人情報の注意書きは、操作バーの下に置く）。
+         固定されている間は、resources/js/lib/sticky-toolbar.js が data-stuck を付ける（背景を白くし、下に線と影を付ける） --}}
+    <div id="mypage-toolbar" class="sticky top-16 z-10 -mx-6 -mt-3 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
+        <div class="mx-auto flex max-w-content-width items-center justify-between gap-space-3">
+            <div id="mypage-tabs" class="flex flex-wrap gap-space-3" role="tablist" aria-label="プロフィールの種類">
+                <button id="tab-required" type="button" role="tab" aria-selected="true" aria-controls="panel-required" class="inline-flex min-h-10 items-center border-b-2 border-brand-main bg-bg-surface px-space-4 py-space-2 text-body font-bold text-brand-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+                    プロフィール
+                </button>
+                <button id="tab-optional" type="button" role="tab" aria-selected="false" aria-controls="panel-optional" class="inline-flex min-h-10 items-center border-b-2 border-transparent bg-bg-surface px-space-4 py-space-2 text-body text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+                    任意プロフィール
+                </button>
+            </div>
+            <button type="submit" form="profile-form" class="inline-flex h-control-height-pc shrink-0 items-center gap-space-2 rounded-lg bg-brand-main px-space-4 text-body font-bold text-action-primary-text hover:bg-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
+                保存
+            </button>
+        </div>
+    </div>
+
+    <div class="mx-auto max-w-content-width">
+        <div role="note" aria-label="個人情報に関する注意" class="text-caption leading-relaxed text-slate-500 sm:text-body">
+            氏名・生年月日・住所・電話番号・顔写真などの個人情報は入力しないでください。
+        </div>
+
         <p id="load-error" class="mt-space-4 rounded-lg border border-error-border bg-error-bg px-space-4 py-space-3 text-body text-error-text" role="alert" hidden>
             プロフィールを読み込めませんでした。時間をおいて再度お試しください。
         </p>
@@ -15,15 +39,6 @@
         </p>
 
         <form id="profile-form" class="mt-space-4">
-            <div class="flex flex-wrap gap-space-3" role="tablist" aria-label="プロフィールの種類">
-                <button id="tab-required" type="button" role="tab" aria-selected="true" aria-controls="panel-required" class="inline-flex min-h-10 items-center border-b-2 border-brand-main bg-bg-surface px-space-4 py-space-2 text-body font-bold text-brand-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
-                    プロフィール
-                </button>
-                <button id="tab-optional" type="button" role="tab" aria-selected="false" aria-controls="panel-optional" class="inline-flex min-h-10 items-center border-b-2 border-transparent bg-bg-surface px-space-4 py-space-2 text-body text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
-                    任意プロフィール
-                </button>
-            </div>
-
             <div id="panel-required" role="tabpanel" aria-labelledby="tab-required" class="space-y-space-4">
                 <section class="rounded-lg border border-border bg-bg-surface p-space-4 sm:p-space-6">
                     <div class="mb-space-4 flex items-start justify-between gap-space-3">
@@ -229,16 +244,6 @@
                 </section>
             </div>
         </form>
-    </div>
-    <div id="mypage-actions" class="fixed right-0 bottom-0 left-(--sidebar-width) z-10 border-t border-border bg-bg-surface px-7 transition-[left] duration-200">
-        <div class="mx-auto flex max-w-content-width flex-wrap items-center justify-between gap-space-3 py-space-3">
-            <div role="note" aria-label="個人情報に関する注意" class="min-w-0 flex-1 text-caption leading-relaxed text-slate-500 sm:text-body">
-                氏名・生年月日・住所・電話番号・顔写真などの個人情報は入力しないでください。
-            </div>
-            <button type="submit" form="profile-form" class="inline-flex h-control-height-pc shrink-0 items-center gap-space-2 rounded-lg bg-brand-main px-space-4 text-body font-bold text-action-primary-text hover:bg-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
-                保存
-            </button>
-        </div>
     </div>
     @vite('resources/js/screens/mypage.js')
 @endsection

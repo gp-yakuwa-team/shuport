@@ -1,6 +1,7 @@
 import { api, apiFile } from '../lib/api.js';
 import { COMPANY_CREATE_NOTICE_KEY } from '../lib/constants.js';
 import { setSaving, showToast } from '../lib/feedback.js';
+import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 
 // No.7 ES作成・編集（画面詳細設計書「企業追加・ES作成・帳票」v0.4 第4章）。
 // 新規（/entry-sheets/new）は API-08 で作成と生成開始を1回で行う。
@@ -118,6 +119,10 @@ export default async function init() {
     const titleError = document.getElementById('es-title-error');
     const message = document.getElementById('form-message');
     const list = document.getElementById('question-list');
+
+    // AI生成・PDF・Excel・保存の操作バー（edit.blade.php の es-actions）。固定されている間の見た目を切り替える
+    setupStickyToolbar(document.getElementById('es-actions'));
+
     const progress = document.getElementById('generate-progress');
     const progressBar = document.getElementById('generate-progress-bar');
     const progressPct = document.getElementById('generate-progress-pct');
@@ -481,12 +486,12 @@ export default async function init() {
             }
         };
 
-        // 画面の上端・下端（下に固定したボタンの帯の上）に近づいたら、自動でスクロールする
+        // 画面の上端（ヘッダーの下に固定したボタンの帯の下）・下端に近づいたら、自動でスクロールする
         const tick = () => {
             if (!dragging) return;
-            const bottomEdge = window.innerHeight - (bar?.offsetHeight ?? 0) - 60;
-            if (pointerY < 80) window.scrollBy(0, -12);
-            else if (pointerY > bottomEdge) window.scrollBy(0, 12);
+            const topEdge = (bar?.getBoundingClientRect().bottom ?? 64) + 16;
+            if (pointerY < topEdge) window.scrollBy(0, -12);
+            else if (pointerY > window.innerHeight - 60) window.scrollBy(0, 12);
             reorder();
             requestAnimationFrame(tick);
         };
