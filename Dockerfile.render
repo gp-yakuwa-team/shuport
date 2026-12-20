@@ -41,7 +41,9 @@ COPY docker/apache-mpm-prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
 
 # RoadRunner の本体（APP_SERVER=octane のときに使う）。版と SHA-256 を決めて入れる。
 # 版は composer.lock の roadrunner/roadrunner とそろえる。
-# www-data のまま 80 番で待ち受けられるよう、cap_net_bind_service を付ける。
+# cap_net_bind_service は付けない。setcap 済みのバイナリは Render の実行環境では
+# www-data から exec 自体が弾かれる（Operation not permitted、終了コード126。
+# 2026-12-20 のデプロイで確認）。代わりに非特権ポートで待ち受ける（.rr.yaml）。
 ARG RR_VERSION=3.0.1
 ARG RR_SHA256=a6156d34a08cfdfba4934e737ed3208b11c6eab666def5c81f1b640ef43568e7
 RUN curl -fsSL -o /tmp/rr.tar.gz \
@@ -49,7 +51,6 @@ RUN curl -fsSL -o /tmp/rr.tar.gz \
     && echo "${RR_SHA256}  /tmp/rr.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/rr.tar.gz -C /tmp \
     && install -m 0755 "/tmp/roadrunner-${RR_VERSION}-linux-amd64/rr" /usr/local/bin/rr \
-    && setcap cap_net_bind_service=+ep /usr/local/bin/rr \
     && rm -rf /tmp/rr.tar.gz "/tmp/roadrunner-${RR_VERSION}-linux-amd64"
 
 WORKDIR /var/www/html
