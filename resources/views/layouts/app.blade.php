@@ -41,6 +41,13 @@
             // settings
             ['route' => 'settings', 'label' => '設定', 'pages' => ['settings'], 'icon' => '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle>'],
         ];
+        // スマホの下部タブの振り分け（画面遷移図の注記：スマホの「その他」＝タスク一覧・マイページ・設定）。
+        // 直接のタブは、共通ナビの並びから「その他」の3項目を除いたものにする
+        $tabMoreRoutes = ['tasks.index', 'mypage', 'settings'];
+        $directTabs = array_values(array_filter($navItems, fn ($item) => ! in_array($item['route'], $tabMoreRoutes, true)));
+        $moreTabs = array_values(array_filter($navItems, fn ($item) => in_array($item['route'], $tabMoreRoutes, true)));
+        $moreIsCurrent = (bool) array_filter($moreTabs, fn ($item) => in_array($currentPage, $item['pages'], true));
+        $moreButtonClass = 'app-tab-link'.($moreIsCurrent ? ' is-current' : '');
     @endphp
     {{-- 2列×2行の格子（1列目はサイドバーの幅 --sidebar-width、1行目はヘッダー。resources/css/app.css の .app-shell）。
          ヘッダーとサイドバーは、画面をスクロールしても上・左に残す --}}
@@ -95,9 +102,44 @@
             @yield('content')
         </main>
     </div>
+    {{-- スマホの下部タブ（基本設計書 v18 4.2・画面遷移図：共通ナビは PC＝左サイドバー／スマホ＝下部タブ）。
+         直接のタブは ダッシュボード・企業一覧・ES作成・カレンダー で、タスク一覧・マイページ・設定は
+         「その他」にまとめる（画面遷移図の注記）。PC では出さずサイドバーを使う
+         （resources/css/app.css の .app-tabbar）。「その他」の開閉は resources/js/lib/nav.js --}}
+    <nav aria-label="メインメニュー" class="app-tabbar">
+        <ul class="app-tabbar-list">
+            @foreach ($directTabs as $item)
+                @php $isCurrent = in_array($currentPage, $item['pages'], true); @endphp
+                <li>
+                    <a href="{{ route($item['route']) }}" @if ($isCurrent) aria-current="page" @endif class="app-tab-link">
+                        <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $item['icon'] !!}</svg>
+                        <span>{{ $item['label'] }}</span>
+                    </a>
+                </li>
+            @endforeach
+            <li class="app-tab-more">
+                <button type="button" id="app-tab-more-button" class="{{ $moreButtonClass }}" aria-haspopup="true" aria-expanded="false" aria-controls="app-tab-more-menu">
+                    {{-- ellipsis（Lucide の線画を、そのまま書き写したもの） --}}
+                    <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                    <span>その他</span>
+                </button>
+                <ul id="app-tab-more-menu" class="app-tab-more-menu" hidden>
+                    @foreach ($moreTabs as $item)
+                        @php $isCurrent = in_array($currentPage, $item['pages'], true); @endphp
+                        <li>
+                            <a href="{{ route($item['route']) }}" @if ($isCurrent) aria-current="page" @endif class="app-tab-more-link">
+                                <svg viewBox="0 0 24 24" class="size-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $item['icon'] !!}</svg>
+                                <span>{{ $item['label'] }}</span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </li>
+        </ul>
+    </nav>
     {{-- 保存などが終わったことを知らせるトースト（ui-ux-rules 2-3。出すのは resources/js/lib/feedback.js。2026年12月15日 決定）。
          見た目はタスク一覧の通知（tasks/index.blade.php の task-toast）と同じ。モーダル（M1 は z-50）より手前に出す --}}
-    <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+    <div role="status" class="app-toast-wrap pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
         <div id="app-toast" class="pointer-events-auto max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden></div>
     </div>
     {{-- ログアウトする前の確認（2026-12-18 の指示。文書の改訂待ち）。開くのは resources/js/lib/nav.js。
