@@ -113,27 +113,27 @@ class ResumeExcelApiTest extends TestCase
             foreach ($row->getCellIterator() as $cell) {
                 $value = $cell->getValue();
                 if (is_string($value) && $value !== '') {
-                    $values[] = $value;
+                    $values[$cell->getCoordinate()] = $value;
                 }
             }
         }
 
-        return $values;
+        return array_values($values);
     }
 
     /**
-     * 左半分（A〜H列）か右半分（J〜Q列）だけの、文字の入ったセルの値（上の行から順に）。
+     * 文字の入ったセル（座標 => 値）。
      *
-     * @return list<string>
+     * @return array<string, string>
      */
-    private function sideValues(Worksheet $sheet, string $from, string $to): array
+    private function filledCells(Worksheet $sheet): array
     {
         $values = [];
         foreach ($sheet->getRowIterator() as $row) {
-            foreach ($row->getCellIterator($from, $to) as $cell) {
+            foreach ($row->getCellIterator() as $cell) {
                 $value = $cell->getValue();
-                if (is_string($value) && $value !== '') {
-                    $values[] = $value;
+                if ($value !== null && $value !== '') {
+                    $values[$cell->getCoordinate()] = (string) $value;
                 }
             }
         }
@@ -141,33 +141,22 @@ class ResumeExcelApiTest extends TestCase
         return $values;
     }
 
-    /**
-     * 指定の文字が入ったセルの行番号。
-     */
-    private function rowOf(Worksheet $sheet, string $column, string $value): ?int
+    private function templateSheet(): Worksheet
     {
-        foreach ($sheet->getRowIterator() as $row) {
-            if ($sheet->getCell($column.$row->getRowIndex())->getValue() === $value) {
-                return $row->getRowIndex();
-            }
-        }
-
-        return null;
+        return IOFactory::load(resource_path('templates/rirekisho_template.xlsx'))->getActiveSheet();
     }
 
     /**
-     * 本人希望記入欄の下端（右半分）が、学歴の表の下端（左半分。注記のすぐ上）と同じ行になる。
+     * @return list<array{school_name: string, department: string, enrollment_ym: string, graduation_ym: string}>
      */
-    private function assertBottomsAligned(Worksheet $sheet): void
+    private function schools(int $count): array
     {
-        $note = $this->rowOf($sheet, 'A', '※「性別」欄：記載は任意です。未記載とすることも可能です。');
-        $header = $this->rowOf($sheet, 'J', '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）');
-        $this->assertNotNull($note);
-        $this->assertNotNull($header);
-
-        // 本人希望記入欄は、見出しと3行（どれも2行を結合）
-        $range = (string) $sheet->getCell('J'.($header + 6))->getMergeRange();
-        $this->assertSame($note - 1, (int) substr(explode(':', $range)[1], 1));
+        return array_map(fn (int $i) => [
+            'school_name' => "第{$i}学校",
+            'department' => '',
+            'enrollment_ym' => '2010-04',
+            'graduation_ym' => '2011-03',
+        ], range(1, $count));
     }
 
     public function test_excel_contains_profile_contents(): void
@@ -267,101 +256,187 @@ class ResumeExcelApiTest extends TestCase
         $sheet = $this->fetchSheet();
         $this->assertSame('履歴書', $sheet->getTitle());
         $values = $this->allValues($sheet);
-        $this->assertContains('学歴', $values);
-        $this->assertContains('志望の動機、特技、好きな学科、アピールポイントなど', $values);
+        $this->assertContains('学　歴・職　歴（各別にまとめて書く）', $values);
+        $this->assertContains('　志望の動機、特技、好きな学科、アピールポイントなど', $values);
+        // 様式例に足したメールアドレスの欄（現住所の下）。書く所は空欄
+        $this->assertSame(' メールアドレス', $sheet->getCell('B17')->getValue());
+        $this->assertSame('D17:I17', (string) $sheet->getCell('D17')->getMergeRange());
+        $this->assertSame('', (string) $sheet->getCell('D17')->getValue());
     }
 
     public function test_personal_fields_are_completely_blank(): void
     {
-        // 学歴・資格・自己PR が無ければ、入っている文字は見出しと注記だけになる
-        $sheet = $this->fetchSheet();
-        // 左半分：個人情報の欄・学歴・注記
-        $this->assertSame([
-            '履　歴　書', '年　　月　　日現在', '写真欄',
-            'ふりがな', '氏名', '生年月日', '※性別',
-            'ふりがな', '電話番号', '現住所', 'メールアドレス',
-            'ふりがな', '電話番号', '※連絡先',
-            '年', '月', '学歴',
-            '※「性別」欄：記載は任意です。未記載とすることも可能です。',
-            '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。',
-        ], $this->sideValues($sheet, 'A', 'H'));
-        // 右半分：学歴（続きを書く行）・免許・資格・志望の動機などの欄・本人希望記入欄
-        $this->assertSame([
-            '年', '月', '学歴',
-            '年', '月', '免許・資格',
-            '志望の動機、特技、好きな学科、アピールポイントなど',
-            '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）',
-        ], $this->sideValues($sheet, 'J', 'Q'));
-        // 左右の間の列には何も入れない
-        $this->assertSame([], $this->sideValues($sheet, 'I', 'I'));
+        // 学歴・資格・自己PR が無ければ、入っている文字はひな形の見出しと注記だけになる
+        $this->assertSame($this->filledCells($this->templateSheet()), $this->filledCells($this->fetchSheet()));
     }
 
-    public function test_prints_on_one_a4_landscape_sheet(): void
+    public function test_uses_the_template_layout_and_print_settings(): void
     {
+        $template = $this->templateSheet();
         $sheet = $this->fetchSheet();
+
+        // 結合・行の高さ・列の幅は、ひな形のまま
+        $this->assertSame(array_keys($template->getMergeCells()), array_keys($sheet->getMergeCells()));
+        for ($row = 1; $row <= $template->getHighestRow(); $row++) {
+            $this->assertSame(
+                $template->getRowDimension($row)->getRowHeight(),
+                $sheet->getRowDimension($row)->getRowHeight(),
+                "行 {$row} の高さ"
+            );
+        }
+        foreach (range('A', 'Q') as $column) {
+            $this->assertSame(
+                $template->getColumnDimension($column)->getWidth(),
+                $sheet->getColumnDimension($column)->getWidth(),
+                "列 {$column} の幅"
+            );
+        }
+
+        // A3 横の1枚に収める（ひな形の印刷設定）
         $setup = $sheet->getPageSetup();
-
-        $this->assertSame(PageSetup::PAPERSIZE_A4, $setup->getPaperSize());
+        $this->assertSame(PageSetup::PAPERSIZE_A3, $setup->getPaperSize());
         $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $setup->getOrientation());
-        $this->assertSame('A1:Q'.$sheet->getHighestRow(), $setup->getPrintArea());
-
-        // 1枚に収まるように縮小し、改ページはしない
         $this->assertTrue($setup->getFitToPage());
         $this->assertSame(1, $setup->getFitToWidth());
         $this->assertSame(1, $setup->getFitToHeight());
         $this->assertSame([], $sheet->getRowBreaks());
-        $this->assertSame([], $sheet->getColumnBreaks());
-
-        // 印刷しやすいように、上は下より、左は右より広く空ける
         $margins = $sheet->getPageMargins();
-        $this->assertGreaterThan($margins->getBottom(), $margins->getTop());
-        $this->assertGreaterThan($margins->getRight(), $margins->getLeft());
+        $templateMargins = $template->getPageMargins();
+        $this->assertEqualsWithDelta($templateMargins->getTop(), $margins->getTop(), 0.0001);
+        $this->assertEqualsWithDelta($templateMargins->getLeft(), $margins->getLeft(), 0.0001);
+    }
 
-        // 右半分の先頭は学歴（6行）、その下に免許・資格。本人希望記入欄の下端は、学歴の表の下端にそろう
-        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
-        $this->assertSame('免許・資格', $sheet->getCell('L15')->getValue());
-        $this->assertBottomsAligned($sheet);
+    public function test_keeps_the_photo_box_of_the_template(): void
+    {
+        $response = $this->get('/api/v1/resume/excel', $this->headers());
+        $path = tempnam(sys_get_temp_dir(), 'resume').'.xlsx';
+        file_put_contents($path, $response->streamedContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $drawing = (string) $zip->getFromName('xl/drawings/drawing1.xml');
+        $zip->close();
+        unlink($path);
+
+        $this->assertStringContainsString('写真をはる位置', $drawing);
+    }
+
+    public function test_values_are_written_in_the_fixed_cells(): void
+    {
+        $this->putProfile([
+            'academic_background' => json_encode([[
+                'school_name' => '大阪情報大学',
+                'department' => '情報学部',
+                'enrollment_ym' => '2023-04',
+                'graduation_ym' => '2027-03',
+            ]]),
+            'has_qualifications' => true,
+            'qualifications' => json_encode([[
+                'name' => '基本情報技術者試験',
+                'acquired_ym' => '2025-10',
+            ]]),
+            'self_pr' => '粘り強く取り組みます。',
+        ]);
+
+        $sheet = $this->fetchSheet();
+        $this->assertSame('2023', $sheet->getCell('B27')->getValue());
+        $this->assertSame('4', $sheet->getCell('C27')->getValue());
+        $this->assertSame('大阪情報大学 情報学部 入学', $sheet->getCell('D27')->getValue());
+        $this->assertSame('2027', $sheet->getCell('B29')->getValue());
+        $this->assertSame('3', $sheet->getCell('C29')->getValue());
+        $this->assertSame('大阪情報大学 情報学部 卒業見込', $sheet->getCell('D29')->getValue());
+        $this->assertSame('2025', $sheet->getCell('L19')->getValue());
+        $this->assertSame('10', $sheet->getCell('M19')->getValue());
+        $this->assertSame('基本情報技術者試験', $sheet->getCell('N19')->getValue());
+        $this->assertSame('粘り強く取り組みます。', $sheet->getCell('L34')->getValue());
+
+        // 値はすべて文字列型・表示形式は文字列。長い内容はセルに収まるように縮小する
+        foreach (['B27', 'C27', 'D27', 'L19', 'M19', 'N19', 'L34'] as $coordinate) {
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell($coordinate)->getDataType());
+            $this->assertSame('@', $sheet->getStyle($coordinate)->getNumberFormat()->getFormatCode());
+        }
+        // 空欄（氏名など）も含めて、全セルの表示形式が文字列
+        for ($row = 1; $row <= $sheet->getHighestRow(); $row++) {
+            foreach (range('A', 'Q') as $column) {
+                $this->assertSame('@', $sheet->getStyle($column.$row)->getNumberFormat()->getFormatCode(), $column.$row);
+            }
+        }
+        $this->assertTrue($sheet->getStyle('D27')->getAlignment()->getShrinkToFit());
+        $this->assertTrue($sheet->getStyle('N19')->getAlignment()->getShrinkToFit());
+
+        // 入れたセル以外は、ひな形のまま
+        $expected = $this->filledCells($this->templateSheet()) + [
+            'B27' => '2023', 'C27' => '4', 'D27' => '大阪情報大学 情報学部 入学',
+            'B29' => '2027', 'C29' => '3', 'D29' => '大阪情報大学 情報学部 卒業見込',
+            'L19' => '2025', 'M19' => '10', 'N19' => '基本情報技術者試験',
+            'L34' => '粘り強く取り組みます。',
+        ];
+        $actual = $this->filledCells($sheet);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
     }
 
     public function test_education_over_fifteen_lines_continues_on_the_right_half(): void
     {
         // 8校 × 入学・卒業 = 16行
-        $schools = array_map(fn (int $i) => [
-            'school_name' => "第{$i}学校",
-            'department' => '',
-            'enrollment_ym' => '2010-04',
-            'graduation_ym' => '2011-03',
-        ], range(1, 8));
-        $this->putProfile(['academic_background' => json_encode($schools)]);
+        $this->putProfile(['academic_background' => json_encode($this->schools(8))]);
 
         $sheet = $this->fetchSheet();
-        $values = $this->allValues($sheet);
-        $this->assertContains('第8学校 入学', $values);
-        $this->assertContains('第8学校 卒業', $values);
-
-        // 左半分は15行まで。16行目は右半分の先頭の学歴の表に入り、その後に免許・資格が続く
-        $this->assertNotContains('第8学校 卒業', $this->sideValues($sheet, 'A', 'H'));
-        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
-        $this->assertSame('第8学校 卒業', $sheet->getCell('L3')->getValue());
-        $this->assertSame('免許・資格', $sheet->getCell('L15')->getValue());
+        // 左は15行まで（最後は D50）。16行目は右の「学歴・職歴」の先頭（N4）に入る
+        $this->assertSame('第8学校 入学', $sheet->getCell('D50')->getValue());
+        $this->assertSame('2011', $sheet->getCell('L4')->getValue());
+        $this->assertSame('3', $sheet->getCell('M4')->getValue());
+        $this->assertSame('第8学校 卒業', $sheet->getCell('N4')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('N6')->getValue());
     }
 
     public function test_education_of_fifteen_lines_has_no_continuation(): void
     {
         // 入学年月の無い1校 + 7校 × 入学・卒業 = 15行
-        $schools = array_map(fn (int $i) => [
-            'school_name' => "第{$i}学校",
-            'department' => '',
-            'enrollment_ym' => $i === 1 ? '' : '2010-04',
-            'graduation_ym' => '2011-03',
-        ], range(1, 8));
+        $schools = $this->schools(8);
+        $schools[0]['enrollment_ym'] = '';
         $this->putProfile(['academic_background' => json_encode($schools)]);
 
         $sheet = $this->fetchSheet();
-        $this->assertContains('第8学校 卒業', $this->sideValues($sheet, 'A', 'H'));
-        // 右半分の学歴の表は、空の行だけになる
-        $this->assertSame('学歴', $sheet->getCell('L1')->getValue());
-        $this->assertSame('', (string) $sheet->getCell('L3')->getValue());
+        $this->assertSame('第8学校 卒業', $sheet->getCell('D50')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('N4')->getValue());
+    }
+
+    public function test_education_over_all_rows_is_joined_in_the_last_row(): void
+    {
+        // 12校 × 入学・卒業 = 24行（左15行 + 右7行 = 22行を超える）
+        $this->putProfile(['academic_background' => json_encode($this->schools(12))]);
+
+        $sheet = $this->fetchSheet();
+        $this->assertSame('第11学校 入学', $sheet->getCell('N12')->getValue());
+        // 最後の行（N14）に、残りの3行分を「、」でつないで入れる。年月は空
+        $this->assertSame('第11学校 卒業、第12学校 入学、第12学校 卒業', $sheet->getCell('N14')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('L14')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('M14')->getValue());
+    }
+
+    public function test_qualifications_are_fixed_to_six_rows(): void
+    {
+        $this->putProfile([
+            'has_qualifications' => true,
+            'qualifications' => json_encode(array_map(fn (int $i) => [
+                'name' => "資格{$i}",
+                'acquired_ym' => '2024-0'.$i,
+            ], range(1, 8))),
+        ]);
+
+        $sheet = $this->fetchSheet();
+        foreach ([19 => '資格1', 22 => '資格2', 23 => '資格3', 26 => '資格4', 28 => '資格5'] as $row => $name) {
+            $this->assertSame($name, $sheet->getCell("N{$row}")->getValue());
+        }
+        // 7件以上は、6行目（N30）に6件目以降を「、」でつないで入れる。年月は空
+        $this->assertSame('資格6、資格7、資格8', $sheet->getCell('N30')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('L30')->getValue());
+        // 本人希望記入欄などには入らない
+        $this->assertSame([], array_values(array_filter(
+            $this->allValues($sheet),
+            fn (string $value) => str_starts_with($value, '資格') && ! in_array($value, ['資格1', '資格2', '資格3', '資格4', '資格5', '資格6、資格7、資格8'], true)
+        )));
     }
 
     #[DataProvider('longSelfPrs')]
@@ -370,28 +445,36 @@ class ResumeExcelApiTest extends TestCase
         $this->putProfile(['self_pr' => $selfPr]);
 
         $sheet = $this->fetchSheet();
-        $found = $this->rowOf($sheet, 'J', $selfPr);
-        $this->assertNotNull($found);
+        $text = (string) $sheet->getCell('L34')->getValue();
+        $this->assertSame('L34:P43', (string) $sheet->getCell('L34')->getMergeRange());
 
-        // 自己PR の欄は、行を結合して作る。欄の高さは結合した行の高さの合計
-        $range = (string) $sheet->getCell("J{$found}")->getMergeRange();
-        $this->assertMatchesRegularExpression('/^J\d+:Q\d+$/', $range);
-        [, $bottom] = explode(':', $range);
+        // 文字はどれも消さない（改行が多すぎるときだけ、改行を全角の空白に置き換える）
+        $this->assertSame(
+            str_replace(["\n", '　'], '', $selfPr),
+            str_replace(["\n", '　'], '', $text)
+        );
+
         $height = 0.0;
-        for ($row = $found; $row <= (int) substr($bottom, 1); $row++) {
+        for ($row = 34; $row <= 43; $row++) {
             $height += $sheet->getRowDimension($row)->getRowHeight();
         }
-        $fontSize = $sheet->getStyle("J{$found}")->getFont()->getSize();
-        $this->assertTrue($sheet->getStyle("J{$found}")->getAlignment()->getWrapText());
+        $fontSize = (int) $sheet->getStyle('L34')->getFont()->getSize();
+        $this->assertGreaterThanOrEqual(6, $fontSize);
+        $this->assertLessThanOrEqual(10, $fontSize);
+        $this->assertTrue($sheet->getStyle('L34')->getAlignment()->getWrapText());
         // 欄の幅（約 460pt）で折り返したときの行数が、全部入る
         $lines = 0;
-        foreach (explode("\n", $selfPr) as $paragraph) {
-            $lines += max(1, (int) ceil(mb_strlen($paragraph) / intdiv(460, (int) $fontSize)));
+        foreach (explode("\n", $text) as $paragraph) {
+            $lines += max(1, (int) ceil(mb_strlen($paragraph) / intdiv(460, $fontSize)));
         }
         $this->assertLessThanOrEqual($height, $lines * $fontSize * 1.3);
+    }
 
-        // 長くても、本人希望記入欄の下端は学歴の表の下端より下に伸びない
-        $this->assertBottomsAligned($sheet);
+    public function test_short_self_pr_keeps_the_template_font_size(): void
+    {
+        $this->putProfile(['self_pr' => '粘り強く取り組みます。']);
+
+        $this->assertSame(10.0, (float) $this->fetchSheet()->getStyle('L34')->getFont()->getSize());
     }
 
     /**

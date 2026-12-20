@@ -146,6 +146,7 @@ class ResearchCompanyJobTest extends TestCase
     {
         return [
             'company_name' => '株式会社サンプル精機',
+            'identified_company' => ['name' => '株式会社サンプル精機', 'industry' => 'メーカー（機械・電機・自動車）', 'official_site_url' => 'https://example.invalid/'],
             'business_overview' => ['text' => '精密部品の設計・製造を行う企業。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
             'strengths' => [
                 ['text' => '一品物の設計対応力。', 'label' => CompanyResearchValidator::ANALYSIS_LABEL],
@@ -255,7 +256,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertArrayNotHasKey('responseJsonSchema', $first['generationConfig']);
         $this->assertArrayNotHasKey('tools', $second);
         $this->assertSame('application/json', $second['generationConfig']['responseMimeType']);
-        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'], $second['generationConfig']['responseJsonSchema']['required']);
+        $this->assertSame(['company_name', 'identified_company', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'sources', 'job_info'], $second['generationConfig']['responseJsonSchema']['required']);
         // 2段目には、1段目の文章がそのまま渡る
         $this->assertSame("# 1段目の答え\n".$this->prose(), $second['contents'][0]['parts'][0]['text']);
 

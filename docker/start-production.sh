@@ -65,7 +65,7 @@ else
 fi
 
 # Web はフォアグラウンドで起動する（コンテナの本体）。
-# octane：RoadRunner（.rr.yaml。80番・ワーカー3つ・500回で入れ替え）を www-data で動かす。
+# octane：RoadRunner（.rr.yaml。10000番・ワーカー3つ・500回で入れ替え）を www-data で動かす。
 if [ "$APP_SERVER" = "octane" ]; then
     exec su -s /bin/bash www-data -c "exec rr serve -c /var/www/html/.rr.yaml"
 fi

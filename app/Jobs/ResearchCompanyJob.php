@@ -127,7 +127,7 @@ class ResearchCompanyJob extends AiJobBase
             // 6. 2段目：Schema の形に直し、finish_reason・Schema・R-P01 を確かめる（修復は1回）
             $this->markProgress(3);
             $company->update(['research_stage' => 'formatting']);
-            $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
+            $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name'], $input['industry']);
 
             // 7. 1つのトランザクションで保存する
             $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text, $sourceResolver);
@@ -194,7 +194,7 @@ class ResearchCompanyJob extends AiJobBase
      * @throws AiServiceException
      * @throws InvalidAiResponseException
      */
-    private function formatAndValidate(GeminiApiService $gemini, CompanyResearchValidator $validator, GeminiResponse $grounded, string $companyName): array
+    private function formatAndValidate(GeminiApiService $gemini, CompanyResearchValidator $validator, GeminiResponse $grounded, string $companyName, string $industry): array
     {
         $userText = "# 1段目の答え\n".$grounded->text;
         $last = null;
@@ -223,7 +223,7 @@ class ResearchCompanyJob extends AiJobBase
                     throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
                 }
 
-                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
+                return $validator->validate($data, $companyName, $industry, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
             } catch (InvalidAiResponseException $e) {
                 $last = $e;
 
