@@ -33,7 +33,7 @@ ShuPort は就活支援 Web アプリケーション。ES 作成にかかる時�
 - Laravel 13 / PHP 8.4
 - Blade + Tailwind CSS 4 / Vite 8
 - PostgreSQL（Supabase）
-- デプロイ：Render（Docker）
+- デプロイ：Render（Docker）。本番の Web サーバーは Octane（環境変数 APP_SERVER=octane で切り替え、起動スクリプト `docker/start-production.sh` が分岐）
 - AI：Gemini API（メイン）、Cloudflare Workers AI（サブ）
 - LINE Messaging API
 - 開発環境：Laravel Sail
