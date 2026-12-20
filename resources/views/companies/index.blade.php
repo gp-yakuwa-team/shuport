@@ -129,7 +129,7 @@
     </div>
 
     {{-- 企業を削除したときの通知。約3秒で消える（2026年12月15日 決定で5秒から短くした。秒数は仮） --}}
-    <div role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+    <div role="status" class="app-toast-wrap pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
         <p id="company-toast" class="flex max-w-full rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden><span id="company-toast-name" class="truncate"></span><span class="shrink-0">」を削除しました</span></p>
     </div>
 

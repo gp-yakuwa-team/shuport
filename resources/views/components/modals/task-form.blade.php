@@ -9,7 +9,7 @@
     $input = 'h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:ring-2 focus:ring-brand/20 aria-[invalid=true]:border-red-700';
     $alert = '<svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4M12 16h.01"></path></svg>';
 @endphp
-<div id="modal-task-form" role="dialog" aria-modal="true" aria-labelledby="task-form-heading" class="fixed inset-0 z-30 overflow-y-auto bg-slate-900/50 p-4" hidden>
+<div id="modal-task-form" role="dialog" aria-modal="true" aria-labelledby="task-form-heading" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 p-4" hidden>
     <div class="mx-auto mb-10 mt-10 w-full max-w-[560px] rounded-xl bg-white p-6 shadow-xl">
         <div class="-my-1.5 flex items-center justify-between gap-3">
             {{-- 編集のときは「タスクを編集」にする（画面の処理で切り替える） --}}
