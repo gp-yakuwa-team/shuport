@@ -48,6 +48,18 @@ class CompanyListPageTest extends TestCase
         $this->assertSame(3, substr_count($response->getContent(), 'aria-sort="none"'));
     }
 
+    public function test_industry_and_deadline_columns_are_hidden_on_mobile(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // スマホ幅（640px以下）では企業名・選考ステータス・削除の3列にし、業界とES締切の列は出さない（2026-12-21 の決定）
+        $response->assertSee('<th class="w-[22%] px-3 font-bold narrow:hidden">業界</th>', false);
+        $response->assertSee('<th class="w-[22%] p-0 font-bold narrow:hidden" aria-sort="none">', false);
+        // 選考ステータスの列は、スマホ幅では広げてプルダウンの値を読めるようにする
+        $response->assertSee('<th class="w-[22%] p-0 font-bold narrow:w-[46%]" aria-sort="none">', false);
+    }
+
     public function test_filter_panel_is_closed_at_first(): void
     {
         $response = $this->get('/companies');

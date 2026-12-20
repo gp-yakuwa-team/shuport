@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import { SELECTION_STATUSES } from '../lib/constants.js';
+import { daysLeft } from '../lib/due-date.js';
 import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 import { setupCompanyFilter } from './companies-filter.js';
 import { openCompanyDetail } from './modals/company-detail.js';
@@ -70,6 +71,34 @@ export default async function init() {
                 : 'text-xs text-slate-600';
 
         return `<span class="${className}">${escapeHtml(formatDate(value))}</span>`;
+    }
+
+    // ES締切までの日数（日本時間の日付で数える。当日は 0、過ぎていればマイナス）。締切が無い・読めないときは null
+    function deadlineDaysLeft(value) {
+        if (!value) return null;
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return null;
+
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Tokyo',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(date);
+        const part = (type) => parts.find((item) => item.type === type)?.value ?? '';
+
+        return daysLeft(`${part('year')}-${part('month')}-${part('day')}`);
+    }
+
+    // スマホ幅でだけ出す、ES締切の近さの色の印（2026-12-21 の決定。ES締切の列を出さない代わりに色で表す）。
+    // 過ぎた・当日は赤、3日以内はオレンジ、7日以内は黄。それ以外と締切が無い企業には付けない
+    function deadlineDot(company) {
+        const left = deadlineDaysLeft(company.es_deadline_at);
+        if (left === null) return '';
+        const color = left <= 0 ? 'bg-red-500' : left <= 3 ? 'bg-orange-500' : left <= 7 ? 'bg-yellow-400' : null;
+        if (!color) return '';
+
+        return `<span class="mr-2 hidden h-2.5 w-2.5 shrink-0 rounded-full ${color} narrow:block" title="ES締切 ${escapeHtml(formatDate(company.es_deadline_at))}"></span>`;
     }
 
     // ES締切の時刻（ミリ秒）。締切が無い・読めないときは null
@@ -146,15 +175,15 @@ export default async function init() {
             // 企業名は紺色の文字にし、押せることが分かるよう、カーソルを重ねると薄い灰色の地にする（2026-12-08 の指示）
             tr.innerHTML = `
                 <td class="p-0 font-bold" data-detail="${escapeHtml(company.id)}">
-                    <button type="button" class="flex h-full min-h-[68px] w-full cursor-pointer items-center px-5 text-left text-navy transition hover:bg-slate-100">${escapeHtml(company.company_name)}</button>
+                    <button type="button" class="flex h-full min-h-[68px] w-full cursor-pointer items-center px-5 text-left text-navy transition hover:bg-slate-100 narrow:px-3">${deadlineDot(company)}${escapeHtml(company.company_name)}</button>
                 </td>
-                <td class="px-3 text-slate-800">${escapeHtml(company.industry)}</td>
-                <td class="px-3">
-                    <select class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm" data-status-select="${escapeHtml(company.id)}" aria-label="選考ステータス">
+                <td class="px-3 text-slate-800 narrow:hidden">${escapeHtml(company.industry)}</td>
+                <td class="px-3 narrow:px-2">
+                    <select class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm narrow:px-1.5 narrow:text-[13px]" data-status-select="${escapeHtml(company.id)}" aria-label="選考ステータス">
                         ${SELECTION_STATUSES.map((status) => `<option value="${escapeHtml(status)}"${status === company.selection_status ? ' selected' : ''}>${escapeHtml(status)}</option>`).join('')}
                     </select>
                 </td>
-                <td class="px-3">${deadlineCell(company.es_deadline_at)}</td>
+                <td class="px-3 narrow:hidden">${deadlineCell(company.es_deadline_at)}</td>
                 <td class="hidden p-0 text-center group-data-can-delete:table-cell">
                     <button type="button" data-delete="${escapeHtml(company.id)}" title="削除" class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default disabled:opacity-40">${TRASH_SVG}</button>
                 </td>
