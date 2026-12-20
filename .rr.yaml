@@ -12,8 +12,10 @@ server:
     LARAVEL_OCTANE: "1"
 
 http:
-  # Render の設定を変えないよう、Apache と同じ 80 番で待ち受ける
-  address: "0.0.0.0:80"
+  # 非特権ポートで待ち受ける（Render は待ち受けるポートを検出して振り分ける）。
+  # 80 番は www-data では cap_net_bind_service が要るが、setcap 済みのバイナリは
+  # Render の実行環境で exec できなかった（2026-12-20、終了コード126）ため使わない
+  address: "0.0.0.0:10000"
   # 本番の Apache と同じく圧縮する。gzip を static より前に置き、静的ファイルも圧縮する
   middleware: ["gzip", "static"]
   pool:
