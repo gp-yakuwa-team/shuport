@@ -76,9 +76,10 @@ cp .env.example .env
 ### 本番環境
 
 - ホスティング: Render（`Dockerfile.render` を使用）
+- Web サーバー: Octane（RoadRunner）。環境変数 APP_SERVER=octane で切り替わり、`docker/start-production.sh` が起動時に読み取ります。Apache に戻すときは APP_SERVER=apache に設定します
 - DB / 認証: Supabase（PostgreSQL / Supabase Auth）
 - 起動時にマイグレーションは実行しません（共有 DB は DB定義書 v8 の構造で作ってあるため。PR #68）。テーブルの変更は、デプロイとは分けて適用します
-- 本番の環境変数： SUPABASE_URL・SUPABASE_ANON_KEY は設定済みです。SUPABASE_SECRET_KEY（API-38 退会）、RECRUIT_SITE_ENCRYPTION_KEY（API-21）、DEMO_LOGIN_*（API-39 体験用ログイン）は未設定で、設定するまで該当の機能は本番で使えません
+- 本番の環境変数： SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY（旧 SUPABASE_ANON_KEY から改名済み）は設定済みです。SUPABASE_SECRET_KEY（API-38 退会）と LINE_CODE_PEPPER は 2026-12-18 に再登録済みで、退会の実地テストで動作確認済みです。DEMO_LOGIN_*（API-39 体験用ログイン）も再登録済みです
 - 定時ジョブはコンテナの中で `schedule:work` を動かして実行します（外部の cron は使いません）
 - 起動時に `php artisan optimize` でキャッシュを作ります（画面や API の応答を速くするため）。キャッシュを消す操作（`cache:clear` など）は起動時に実行しません
 
