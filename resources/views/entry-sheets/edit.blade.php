@@ -26,11 +26,11 @@
          重なり順は z-11：ドラッグ中の設問（z-10）より前、共通ナビ（z-20）の画面名のタブより後ろにする --}}
     <div id="es-actions" class="sticky top-16 z-11 -mx-6 -mt-3 border-b border-transparent bg-bg-page px-6 py-3 transition-[background-color,border-color,box-shadow] data-stuck:border-slate-200 data-stuck:bg-white data-stuck:shadow-[0_10px_18px_-14px_rgb(15_23_42/0.45)]">
         <div class="mx-auto flex max-w-[960px] items-center gap-3">
-            <button id="btn-generate" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60">AI生成</button>
+            <button id="btn-generate" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-light disabled:opacity-60">AI生成</button>
             <div class="ml-auto flex items-center gap-3">
                 <button id="btn-pdf" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">ES PDF出力</button>
                 <button id="btn-excel" type="button" class="rounded-lg bg-slate-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-600 disabled:opacity-60">履歴書Excel出力</button>
-                <button id="btn-save" type="button" class="rounded-lg bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-900 disabled:opacity-60">保存</button>
+                <button id="btn-save" type="button" class="rounded-lg bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand disabled:opacity-60">保存</button>
             </div>
         </div>
     </div>

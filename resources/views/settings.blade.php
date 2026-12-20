@@ -57,7 +57,7 @@
             </div>
             <p id="line-status" class="mt-3 text-sm font-bold text-slate-700"></p>
             <div class="mt-4 flex flex-wrap gap-3">
-                <button id="btn-link-code" type="button" class="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-60">連携コードを発行</button>
+                <button id="btn-link-code" type="button" class="rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand disabled:opacity-60">連携コードを発行</button>
                 <button id="btn-unlink" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-600">LINE連携の解除（通知を止める）</button>
             </div>
             <div id="link-code-display" class="mt-4 rounded-xl bg-brand-bg px-4 py-4" hidden>

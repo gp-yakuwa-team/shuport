@@ -96,7 +96,7 @@
                         </div>
                     </div>
                 </div>
-                <a href="{{ route('companies.create') }}" class="shrink-0 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm">＋ 追加</a>
+                <a href="{{ route('companies.create') }}" class="shrink-0 rounded-xl bg-navy px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand">＋ 追加</a>
             </div>
         </div>
     </div>

@@ -47,7 +47,7 @@
         </div>
         <div>
             <label class="flex items-start gap-2 text-sm text-slate-700">
-                <input type="checkbox" name="agree" class="mt-0.5 h-4 w-4 shrink-0 accent-[#1e3a8a]">
+                <input type="checkbox" name="agree" class="mt-0.5 h-4 w-4 shrink-0 accent-navy">
                 <span>利用規約・プライバシーポリシーと、入力した文章が外部のAIへ送信・処理されることに同意します</span>
             </label>
             <p id="agree-error" class="mt-1.5 text-sm text-red-700" hidden></p>
