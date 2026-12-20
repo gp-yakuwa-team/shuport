@@ -90,15 +90,15 @@ export default async function init() {
         return daysLeft(`${part('year')}-${part('month')}-${part('day')}`);
     }
 
-    // スマホ幅でだけ出す、ES締切の近さの色の印（2026-12-21 の決定。ES締切の列を出さない代わりに色で表す）。
-    // 過ぎた・当日は赤、3日以内はオレンジ、7日以内は黄。それ以外と締切が無い企業には付けない
-    function deadlineDot(company) {
+    // スマホ幅でだけ、行の背景色で ES締切の近さを表す（2026-12-21 の決定。ES締切の列を出さない代わりに色で表す）。
+    // 過ぎた・当日は赤系、3日以内はオレンジ系、7日以内は黄系の薄い背景。それ以外と締切が無い企業は通常の背景のまま
+    function deadlineRowClass(company) {
         const left = deadlineDaysLeft(company.es_deadline_at);
         if (left === null) return '';
-        const color = left <= 0 ? 'bg-red-500' : left <= 3 ? 'bg-orange-500' : left <= 7 ? 'bg-yellow-400' : null;
-        if (!color) return '';
-
-        return `<span class="mr-2 hidden h-2.5 w-2.5 shrink-0 rounded-full ${color} narrow:block" title="ES締切 ${escapeHtml(formatDate(company.es_deadline_at))}"></span>`;
+        if (left <= 0) return 'narrow:bg-red-50';
+        if (left <= 3) return 'narrow:bg-orange-50';
+        if (left <= 7) return 'narrow:bg-yellow-50';
+        return '';
     }
 
     // ES締切の時刻（ミリ秒）。締切が無い・読めないときは null
@@ -171,11 +171,11 @@ export default async function init() {
         const shown = sortCompanies(panel.apply(companies));
         shown.forEach((company) => {
             const tr = document.createElement('tr');
-            tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
+            tr.className = `h-[68px] divide-x divide-slate-100 bg-white text-sm ${deadlineRowClass(company)}`;
             // 企業名は紺色の文字にし、押せることが分かるよう、カーソルを重ねると薄い灰色の地にする（2026-12-08 の指示）
             tr.innerHTML = `
                 <td class="p-0 font-bold" data-detail="${escapeHtml(company.id)}">
-                    <button type="button" class="flex h-full min-h-[68px] w-full cursor-pointer items-center px-5 text-left text-navy transition hover:bg-slate-100 narrow:px-3">${deadlineDot(company)}${escapeHtml(company.company_name)}</button>
+                    <button type="button" class="flex h-full min-h-[68px] w-full cursor-pointer items-center px-5 text-left text-navy transition hover:bg-slate-100 narrow:px-3">${escapeHtml(company.company_name)}</button>
                 </td>
                 <td class="px-3 text-slate-800 narrow:hidden">${escapeHtml(company.industry)}</td>
                 <td class="px-3 narrow:px-2">
