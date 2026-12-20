@@ -32,7 +32,12 @@ http:
     forbid: [".php", ".htaccess"]
     # ビルド済みの JS・CSS・フォントだけを RoadRunner が返し、1年・immutable を付ける
     # （Apache の docker/apache-static-cache.conf と同じ範囲。それ以外は Laravel に渡す）
-    prefixes: ["/build/assets/"]
+    # favicon.ico（空ファイル）と robots.txt（許可のみの固定文）も静的配信に含める。
+    # この2つは Apache では元々 public 直下からそのまま返っており、Octane でも
+    # リクエストごとに Laravel 全体を起動しないよう揃えた。あわせて下の
+    # Cache-Control（1年・immutable）もこの2つに付くが、どちらも内容が変わらない
+    # 前提のファイルのため、そのまま受け入れる。
+    prefixes: ["/build/assets/", "/favicon.ico", "/robots.txt"]
     calculate_etag: true
     weak: false
     response:
