@@ -136,7 +136,7 @@
     <div role="status" class="app-toast-wrap pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
         <div id="task-toast" class="pointer-events-auto flex max-w-full items-center gap-7 rounded-lg bg-slate-900 px-5 py-4 text-sm text-white shadow-xl" hidden>
             <p class="flex min-w-0"><span id="task-toast-title" class="truncate"></span><span id="task-toast-text" class="shrink-0"></span></p>
-            <button id="task-toast-undo" type="button" class="shrink-0 cursor-pointer rounded font-bold text-blue-300 outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-brand-light">元に戻す</button>
+            <button id="task-toast-undo" type="button" class="shrink-0 cursor-pointer rounded font-bold text-brand-light outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-brand-light">元に戻す</button>
         </div>
     </div>
 

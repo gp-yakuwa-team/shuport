@@ -54,7 +54,7 @@
             <p id="form-message" class="mt-5 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
             <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <button type="submit" name="action" value="register" class="h-11 rounded-lg bg-brand px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-light disabled:cursor-not-allowed disabled:opacity-60">登録</button>
+                    <button type="submit" name="action" value="register" class="h-11 rounded-lg bg-navy px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-60">登録</button>
                     <button type="submit" name="action" value="register-and-es" class="h-11 rounded-lg bg-navy px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-60">登録してESを作成</button>
                 </div>
             </div>

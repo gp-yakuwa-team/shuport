@@ -18,7 +18,7 @@
                     任意プロフィール
                 </button>
             </div>
-            <button type="submit" form="profile-form" class="inline-flex h-control-height-pc shrink-0 items-center gap-space-2 rounded-lg bg-brand-main px-space-4 text-body font-bold text-action-primary-text hover:bg-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="submit" form="profile-form" class="inline-flex h-control-height-pc shrink-0 items-center gap-space-2 rounded-lg bg-navy px-space-4 text-body font-bold text-action-primary-text hover:bg-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60">
                 保存
             </button>
         </div>
