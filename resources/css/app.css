@@ -182,6 +182,122 @@
     }
 }
 
+/* スマホの下部タブ（基本設計書 v18 4.2・画面遷移図。resources/views/layouts/app.blade.php）。
+   PC では出さず、左サイドバーを使う。高さは、タブの帯 60px と、端末の下の安全域の合計 */
+:root {
+    --tabbar-height: calc(60px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-tabbar {
+    display: none;
+}
+
+/* 幅 640px 以下（サイドバーの切り替えと同じ境界。@custom-variant narrow と同じ条件） */
+@media (max-width: 640px) {
+    /* サイドバーを畳んで本文を1列にする。ヘッダーは2列のまま全体に広げ、本文は2列目に置く。
+       本文の下には、固定したタブに隠れないよう、タブの高さ分の余白を空ける */
+    .app-shell {
+        grid-template-columns: 0 minmax(0, 1fr);
+        padding-bottom: var(--tabbar-height);
+    }
+
+    .app-shell > nav {
+        display: none;
+    }
+
+    .app-shell > main {
+        grid-column: 2 / 3;
+    }
+
+    .app-tabbar {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        display: block;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        border-top: 1px solid var(--color-nav-line);
+        background-color: var(--color-bg-surface);
+    }
+
+    .app-tabbar-list {
+        display: flex;
+    }
+
+    .app-tabbar-list > li {
+        flex: 1;
+    }
+
+    /* タブ（アイコンと画面名を縦に並べる）。色はサイドバーの .app-nav-link とそろえる */
+    .app-tab-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        width: 100%;
+        height: 60px;
+        color: var(--color-nav-icon);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    .app-tab-link:focus-visible {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: -2px;
+    }
+
+    /* 選択中（「その他」は、中の画面を開いているときボタンに .is-current を付ける） */
+    .app-tab-link[aria-current='page'],
+    .app-tab-link.is-current {
+        color: var(--color-brand);
+    }
+
+    /* 「その他」のメニュー。タブの上に重ねて出し、初めは隠す */
+    .app-tab-more {
+        position: relative;
+    }
+
+    .app-tab-more-menu {
+        position: absolute;
+        right: 8px;
+        bottom: calc(100% + 8px);
+        min-width: 200px;
+        padding: 6px;
+        border: 1px solid var(--color-nav-line);
+        border-radius: var(--radius-lg);
+        background-color: var(--color-bg-surface);
+        box-shadow: 0 10px 25px rgb(15 23 42 / 0.18);
+    }
+
+    .app-tab-more-menu[hidden] {
+        display: none;
+    }
+
+    .app-tab-more-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        color: var(--color-text-primary);
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .app-tab-more-link[aria-current='page'] {
+        background-color: var(--color-selected-bg);
+        color: var(--color-brand);
+    }
+
+    /* 共通のトーストは、タブに隠れないようタブの上にずらす */
+    .app-toast-wrap {
+        bottom: calc(var(--tabbar-height) + 24px);
+    }
+}
+
 /* No.8 カレンダーの格子（resources/js/screens/calendar.js が付けるクラス） */
 #calendar-grid {
     width: 100%;
