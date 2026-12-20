@@ -31,8 +31,19 @@ class TaskListPageTest extends TestCase
             'data-filter="open" aria-pressed="false">未完了<',
             'data-filter="done" aria-pressed="false">完了済み<',
         ], false);
-        // 画面の上のボタンは「追加」（2026-12-15 の指示）。本文の見出しは置かず、ボタンを右に寄せる（2026-12-18 の指示）
-        $this->assertMatchesRegularExpression('/<div class="flex flex-wrap items-center justify-end gap-3">\s*<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
+        // 画面の上のボタンは「追加」（2026-12-15 の指示）。本文の見出しは置かない（2026-12-18 の指示）。
+        // 表示フィルタ・「絞り込み・並び替え」・「追加」は1行の操作バーにまとめ、ヘッダー（高さ 64px）の下に固定する（2026-12-18 の指示）
+        $this->assertMatchesRegularExpression('/<div id="task-toolbar" class="sticky top-16 z-10 /', $response->getContent());
+        $response->assertSeeInOrder([
+            'id="task-toolbar"',
+            'data-filter="all"',
+            'id="task-filter-button"',
+            'data-add-task',
+            'id="task-loading"',
+        ], false);
+        $this->assertMatchesRegularExpression('/<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
+        // 絞り込みのパネルは画面に収まる高さにし、収まらないときはパネルの中でスクロールする
+        $this->assertMatchesRegularExpression('/<div id="task-filter-panel"[^>]* max-h-\[calc\(100dvh-8\.75rem\)\][^>]* overflow-y-auto /', $response->getContent());
     }
 
     public function test_filter_panel_is_closed_at_first(): void

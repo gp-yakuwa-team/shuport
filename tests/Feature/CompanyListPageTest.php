@@ -78,6 +78,30 @@ class CompanyListPageTest extends TestCase
         ), false);
     }
 
+    public function test_toolbar_sticks_below_header(): void
+    {
+        $response = $this->get('/companies');
+
+        $response->assertOk();
+        // 検索・絞り込み・並び替え・「＋ 追加」は1行の操作バーにまとめ、ヘッダー（高さ 64px）の下に固定する（2026-12-18 の指示）。
+        // 重なり順は、共通ナビ（z-20）の画面名のタブより後ろ
+        $this->assertMatchesRegularExpression('/<div id="company-toolbar" class="sticky top-16 z-10 /', $response->getContent());
+        $response->assertSeeInOrder([
+            'id="company-toolbar"',
+            '<label for="company-search" class="sr-only">企業名で検索</label>',
+            'placeholder="企業名で検索"',
+            'id="company-filter-button"',
+            '＋ 追加</a>',
+            '<table id="company-table"',
+        ], false);
+        // 「＋ 追加」は操作バーの1つだけ
+        $this->assertSame(1, substr_count($response->getContent(), '＋ 追加</a>'));
+        // 説明文は置かない（2026-12-18 の指示）
+        $response->assertDontSee('企業ごとのESを管理します。', false);
+        // 絞り込みのパネルは画面に収まる高さにし、収まらないときはパネルの中でスクロールする
+        $this->assertMatchesRegularExpression('/<div id="company-filter-panel"[^>]* max-h-\[calc\(100dvh-12\.5rem\)\][^>]* overflow-y-auto /', $response->getContent());
+    }
+
     public function test_delete_column_and_toast_are_hidden_at_first(): void
     {
         $response = $this->get('/companies');

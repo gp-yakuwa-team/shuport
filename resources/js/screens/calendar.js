@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import { highlight, showToast } from '../lib/feedback.js';
+import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 import { openEventForm } from './modals/event-form.js';
 
 // No.8 スケジュール カレンダー（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6章）。
@@ -66,6 +67,10 @@ export default async function init() {
     const title = document.getElementById('calendar-title');
     const year = document.getElementById('calendar-year');
     const notice = document.getElementById('calendar-notice');
+
+    // 年・前へ／次へ・表示の切り替え・予定を登録の操作バー（calendar.blade.php の calendar-toolbar）。固定されている間の見た目を切り替える
+    setupStickyToolbar(document.getElementById('calendar-toolbar'));
+
     // 日付ごとのマス（予定のチップを後から差し込むため、枠の描画時に控える）
     let cellsByDate = new Map();
     let monthWeeks = [];

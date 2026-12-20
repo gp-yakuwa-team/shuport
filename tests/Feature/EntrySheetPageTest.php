@@ -61,8 +61,10 @@ class EntrySheetPageTest extends TestCase
     {
         $response = $this->get('/entry-sheets/new');
 
+        // 操作のボタンは、画面の下からヘッダー（高さ 64px）の下に移して固定する（2026-12-18 の指示）。
+        // 重なり順は、ドラッグ中の設問（z-10）より前
         $response->assertSeeInOrder([
-            'id="es-actions" class="fixed',
+            'id="es-actions" class="sticky top-16 z-11 ',
             'id="btn-generate"',
             'AI生成',
             'id="btn-pdf"',
@@ -71,7 +73,9 @@ class EntrySheetPageTest extends TestCase
             '履歴書Excel出力',
             'id="btn-save"',
             '保存',
+            'id="es-company-input"',
         ], false);
+        $response->assertDontSee('fixed right-0 bottom-0', false);
         $response->assertSee('id="btn-add-question"', false);
     }
 
