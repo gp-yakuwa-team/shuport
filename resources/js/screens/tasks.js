@@ -2,6 +2,7 @@ import { api } from '../lib/api.js';
 import { dateLabel, daysLeft, dueGroup, remaining, todayJst } from '../lib/due-date.js';
 import { openTaskForm } from './modals/task-form.js';
 import { highlight } from '../lib/feedback.js';
+import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 import { groupByCompany, setupTaskFilter } from './tasks-filter.js';
 
 // No.9 スケジュール タスク一覧（詳細設計書 第4章 No.9）。
@@ -40,6 +41,9 @@ export default async function init() {
     const message = document.getElementById('task-message');
     const empty = document.getElementById('task-empty');
     const tabs = [...document.querySelectorAll('[data-filter]')];
+
+    // 表示フィルタ・絞り込み・追加の操作バー（index.blade.php の task-toolbar）。固定されている間の見た目を切り替える
+    setupStickyToolbar(document.getElementById('task-toolbar'));
 
     let tasks = null; // API-32 の応答（完了済みを含む）。取れるまでは null
     let filter = 'all'; // all / open / done

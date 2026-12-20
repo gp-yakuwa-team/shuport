@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import { SELECTION_STATUSES } from '../lib/constants.js';
+import { setupStickyToolbar } from '../lib/sticky-toolbar.js';
 import { setupCompanyFilter } from './companies-filter.js';
 import { openCompanyDetail } from './modals/company-detail.js';
 
@@ -33,6 +34,9 @@ export default async function init() {
         industries: new Set(),
     };
     const panel = setupCompanyFilter({ state, onChange: applyConditions });
+
+    // 検索・絞り込み・追加の操作バー（index.blade.php の company-toolbar）。固定されている間の見た目を切り替える
+    setupStickyToolbar(document.getElementById('company-toolbar'));
 
     function formatDate(value) {
         if (!value) return '—';

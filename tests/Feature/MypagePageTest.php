@@ -134,19 +134,25 @@ class MypagePageTest extends TestCase
         $response->assertSee('をコピー', false);
     }
 
-    public function test_save_button_is_in_a_fixed_bottom_action_bar(): void
+    public function test_tabs_and_save_button_are_in_the_sticky_toolbar(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
+        // プロフィールの種類のタブと「保存」は1行の操作バーにまとめ、ヘッダー（高さ 64px）の下に固定する（2026-12-18 の指示）
         $response->assertSeeInOrder([
             '</header>',
-            '<div id="mypage-actions" class="fixed right-0 bottom-0 left-(--sidebar-width) z-10 border-t border-border bg-bg-surface',
+            '<div id="mypage-toolbar" class="sticky top-16 z-10 ',
+            'role="tablist"',
+            'id="tab-required"',
+            'id="tab-optional"',
             '<button type="submit" form="profile-form"',
             '保存',
             '</button>',
+            '<form id="profile-form"',
         ], false);
         $this->assertSame(1, substr_count($response->getContent(), 'form="profile-form"'));
+        $response->assertDontSee('fixed right-0 bottom-0', false);
     }
 
     public function test_mypage_title_is_only_in_the_common_header(): void
@@ -161,20 +167,21 @@ class MypagePageTest extends TestCase
         $response->assertDontSee('ES作成の参照元となるプロフィールを管理します');
     }
 
-    public function test_profile_notice_is_in_the_save_bar_without_the_heading(): void
+    public function test_profile_notice_is_below_the_toolbar_without_the_heading(): void
     {
         $response = $this->get('/mypage');
 
         $response->assertOk();
+        // 注意書きは、操作バーの下（入力欄の上）に置く（2026-12-18 の指示）
         $response->assertSeeInOrder([
-            '<div id="mypage-actions"',
+            '<div id="mypage-toolbar"',
+            '<button type="submit" form="profile-form"',
             '<div role="note" aria-label="個人情報に関する注意"',
             '氏名・生年月日・住所・電話番号・顔写真などの個人情報は入力しないでください。',
-            '<button type="submit" form="profile-form"',
-            '保存',
+            '<form id="profile-form"',
         ], false);
         $response->assertSee(
-            'role="note" aria-label="個人情報に関する注意" class="min-w-0 flex-1 text-caption leading-relaxed text-slate-500 sm:text-body"',
+            'role="note" aria-label="個人情報に関する注意" class="text-caption leading-relaxed text-slate-500 sm:text-body"',
             false,
         );
         $response->assertDontSee('個人情報データ最小化方針・セキュリティ注意書き');
