@@ -6,7 +6,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * ログイン後の画面の共通レイアウト（ヘッダーと、PC の左サイドバーの共通ナビ）の表示の確認。
+ * ログイン後の画面の共通レイアウト（ヘッダーと共通ナビ。PC は左サイドバー、スマホは下部タブ）の表示の確認。
  * メールアドレスの表示とログアウトは画面の処理（JS）で行うため、
  * ここでは Blade が出力する項目だけを確かめる。
  */
@@ -178,10 +178,69 @@ class AppLayoutNavTest extends TestCase
     {
         $content = (string) $this->get($path)->assertOk()->getContent();
 
-        $this->assertSame(1, substr_count($content, 'aria-current="page"'));
+        // 現在の画面の項目は、サイドバーと下部タブの両方で1つずつだけ印を付ける
+        $this->assertSame(2, substr_count($content, 'aria-current="page"'));
         $this->assertMatchesRegularExpression(
             '#<a href="'.preg_quote(route($currentRoute), '#').'"\s+aria-current="page"#',
             $content,
         );
+    }
+
+    public function test_tabbar_has_direct_tabs_and_a_more_menu(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        // 下部タブ（基本設計書 v18 4.2・画面遷移図）。直接のタブは ダッシュボード・企業一覧・ES作成・カレンダー で、
+        // タスク一覧・マイページ・設定は「その他」にまとめる（画面遷移図の注記）
+        $response->assertSeeInOrder([
+            '<nav aria-label="メインメニュー" class="app-tabbar">',
+            route('dashboard').'"',
+            'ダッシュボード',
+            route('companies.index').'"',
+            '企業一覧',
+            route('entry-sheets.create').'"',
+            'ES作成',
+            route('calendar').'"',
+            'カレンダー',
+            'id="app-tab-more-button"',
+            'その他',
+            'id="app-tab-more-menu"',
+            route('tasks.index').'"',
+            'タスク一覧',
+            route('mypage').'"',
+            'マイページ',
+            route('settings').'"',
+            '設定',
+            '</nav>',
+        ], false);
+        // 「その他」のメニューは初めは隠しておき、ボタンは閉じた状態にする（開閉は画面の処理）
+        $this->assertMatchesRegularExpression(
+            '/<ul id="app-tab-more-menu" class="app-tab-more-menu" hidden>/',
+            (string) $response->getContent(),
+        );
+        $response->assertSee('aria-expanded="false"', false);
+    }
+
+    public function test_tabbar_more_button_is_marked_on_a_more_page(): void
+    {
+        // 「その他」の中の画面（タスク一覧・マイページ・設定）を開いているときは、「その他」のボタンを選択中の色にする
+        $content = (string) $this->get('/tasks')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression(
+            '/<button type="button" id="app-tab-more-button" class="app-tab-link is-current"/',
+            $content,
+        );
+
+        $content = (string) $this->get('/dashboard')->assertOk()->getContent();
+        $this->assertDoesNotMatchRegularExpression(
+            '/<button type="button" id="app-tab-more-button" class="app-tab-link is-current"/',
+            $content,
+        );
+    }
+
+    public function test_tabbar_is_not_shown_before_login(): void
+    {
+        // ログイン前の画面（認証系）には下部タブを出さない
+        $this->get('/login')->assertOk()->assertDontSee('app-tabbar', false);
     }
 }

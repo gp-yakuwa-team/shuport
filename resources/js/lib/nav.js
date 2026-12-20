@@ -33,4 +33,31 @@ export function setupNav(session) {
             location.replace('/login');
         }
     });
+
+    // スマホの下部タブの「その他」メニュー（layouts/app.blade.php）。タスク一覧・マイページ・設定へのリンクを出す。
+    // 閉じるのは、もう一度押したとき・メニューの外を押したとき・Esc キーのとき
+    const moreButton = document.getElementById('app-tab-more-button');
+    const moreMenu = document.getElementById('app-tab-more-menu');
+    if (moreButton && moreMenu) {
+        const closeMore = () => {
+            moreMenu.hidden = true;
+            moreButton.setAttribute('aria-expanded', 'false');
+        };
+        moreButton.addEventListener('click', () => {
+            const willOpen = moreMenu.hidden;
+            moreMenu.hidden = !willOpen;
+            moreButton.setAttribute('aria-expanded', String(willOpen));
+        });
+        document.addEventListener('click', (event) => {
+            if (!moreMenu.hidden && !event.target.closest('.app-tab-more')) {
+                closeMore();
+            }
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !moreMenu.hidden) {
+                closeMore();
+                moreButton.focus();
+            }
+        });
+    }
 }
