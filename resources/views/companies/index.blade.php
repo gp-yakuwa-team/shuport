@@ -102,20 +102,22 @@
     </div>
 
     <div class="mx-auto max-w-280">
-        <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
+        <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5 narrow:px-3">
             <div class="overflow-x-auto rounded-xl border border-slate-200">
                 {{-- data-can-delete は、体験用アカウントでないと分かってから画面の処理で付ける（決定14） --}}
+                {{-- スマホ幅（640px以下）では企業名・選考ステータス・削除の3列にし、業界とES締切の列は出さない（2026-12-21 の決定）。
+                     ES締切の近さは、列の代わりに企業名の前の色の印で表す（companies.js の deadlineDot） --}}
                 <table id="company-table" class="group w-full table-fixed text-left">
                     <thead id="company-sort-headers" class="bg-slate-50">
                         <tr class="h-12 divide-x divide-slate-100 text-xs text-slate-500">
                             <th class="p-0 font-bold" aria-sort="none">
                                 <button type="button" data-sort="name" class="flex h-12 w-full items-center gap-1.5 px-5 text-left font-bold transition hover:text-navy">企業名<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
-                            <th class="w-[22%] px-3 font-bold">業界</th>
-                            <th class="w-[22%] p-0 font-bold" aria-sort="none">
+                            <th class="w-[22%] px-3 font-bold narrow:hidden">業界</th>
+                            <th class="w-[22%] p-0 font-bold narrow:w-[46%]" aria-sort="none">
                                 <button type="button" data-sort="status" class="flex h-12 w-full items-center gap-1.5 px-3 text-left font-bold transition hover:text-navy">選考ステータス<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
-                            <th class="w-[22%] p-0 font-bold" aria-sort="none">
+                            <th class="w-[22%] p-0 font-bold narrow:hidden" aria-sort="none">
                                 <button type="button" data-sort="deadline" class="flex h-12 w-full items-center gap-1.5 px-3 text-left font-bold transition hover:text-navy">ES締切<span data-sort-icon class="text-slate-300" aria-hidden="true">↕</span></button>
                             </th>
                             <th class="hidden w-14 p-0 group-data-can-delete:table-cell"><span class="sr-only">削除</span></th>
