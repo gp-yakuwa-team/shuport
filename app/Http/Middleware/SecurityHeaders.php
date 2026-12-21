@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 // 全ページの応答にセキュリティヘッダーを付ける（3.4 セキュリティ設計 9-1・9-4・9-5）。
-// CSP の値は基本設計書の決定23（仮の値）。検索候補の表示とあわせて確認し、問題があれば値を直す。
+// CSP の値は基本設計書 10.2 の確定値（決定23。2026-12-22 に正式確定）。
 class SecurityHeaders
 {
     public function handle(Request $request, Closure $next): Response
@@ -43,8 +43,8 @@ class SecurityHeaders
         $directives = [
             "default-src 'self'",
             'script-src '.implode(' ', $scriptSrc),
-            // 検索候補の HTML に含まれる CSS のため、style は unsafe-inline を許す（決定23）
-            "style-src 'self' 'unsafe-inline'",
+            // style は自前のものだけ。画面に style 属性は使わない（進捗バーはクラスで幅を表す）
+            "style-src 'self'",
             "img-src 'self' data:",
             "font-src 'self'",
             'connect-src '.implode(' ', $connectSrc),
