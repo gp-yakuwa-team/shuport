@@ -57,9 +57,10 @@ RUN composer install --no-dev --optimize-autoloader
 FROM php:8.4-apache
 
 # 拡張の実行に必要なライブラリだけを入れる（-dev パッケージは段2に置いていく）。
+# libzip の実行時パッケージ名は土台の Debian の版で変わる（trixie では libzip5）。
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
-    libzip4 \
+    libzip5 \
     libpng16-16 \
     libjpeg62-turbo \
     libfreetype6 \
