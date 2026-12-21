@@ -1,43 +1,38 @@
-FROM php:8.4-apache
+# 本番イメージは3つの段（ステージ）で組み立てる。
+# - assets: Node.js でフロントエンド（public/build）をビルドする段
+# - build: PHP 拡張のコンパイル・Composer のインストール・RoadRunner の取得を行う段
+# - 最終段: 実行に必要なものだけを上の段から受け取り、本番として動く段
+# Node.js 本体・node_modules・-dev パッケージ・git など「組み立て専用」のものは
+# 最終段に入らないため、イメージが軽くなり、デプロイと起動が速くなる。
+
+# ---- 段1: フロントエンドのビルド ----
+FROM node:22-bookworm-slim AS assets
+
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# ---- 段2: PHP 側の組み立て ----
+FROM php:8.4-apache AS build
 
 # gd は PhpSpreadsheet（API-27）の必須拡張（composer.lock の require）。
 # 本番イメージには標準で入っていないため、ここで入れないと composer install が失敗する。
+# libcap2-bin は入れない（setcap は PR #320 で廃止済みで、使う箇所が無いため）。
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     libzip-dev \
     libpng-dev \
     libjpeg-dev \
     libfreetype6-dev \
-    libcap2-bin \
     unzip \
     git \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install pdo_pgsql zip bcmath opcache sockets gd
-
-# OPcache の本番用設定（コードの読み直しをなくし、API の応答を速くする）
-COPY docker/php-opcache.ini /usr/local/etc/php/conf.d/php-opcache.ini
-RUN mkdir -p /tmp/php-opcache && chown www-data:www-data /tmp/php-opcache
+    && docker-php-ext-install pdo_pgsql zip bcmath opcache sockets gd \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
-
-ENV APACHE_DOCUMENT_ROOT /var/www/html/public
-RUN sed -ri -s 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
-RUN sed -ri -s 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
-
-# Laravel の public/.htaccess（全リクエストを index.php へ送る）を効かせる。
-# mod_rewrite の有効化と、ドキュメントルートの AllowOverride All が無いと、
-# / 以外の全パスが Apache の 404 になる（2026-11-25 に Render 上で確認）。
-RUN a2enmod rewrite
-RUN printf '<Directory /var/www/html/public>\n\tAllowOverride All\n</Directory>\n' >> /etc/apache2/apache2.conf
-
-# ビルド済みの JS・CSS・フォント（public/build/assets）に、ブラウザのキャッシュの設定を付ける。
-# ファイル名にハッシュが付くので、1年・immutable にする（HTML・API・manifest には付けない）。
-RUN a2enmod headers
-COPY docker/apache-static-cache.conf /etc/apache2/conf-available/apache-static-cache.conf
-RUN a2enconf apache-static-cache
-
-# Apache（prefork）のプロセスの数を絞る（DB の接続の数を抑えるため）
-COPY docker/apache-mpm-prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
 
 # RoadRunner の本体（APP_SERVER=octane のときに使う）。版と SHA-256 を決めて入れる。
 # 版は composer.lock の roadrunner/roadrunner とそろえる。
@@ -58,11 +53,60 @@ COPY . /var/www/html
 
 RUN composer install --no-dev --optimize-autoloader
 
-# フロントエンドアセットのビルド (Vite / Tailwind CSS)
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y nodejs \
-    && npm ci \
-    && npm run build
+# ---- 段3: 本番（実行） ----
+FROM php:8.4-apache
+
+# 拡張の実行に必要なライブラリだけを入れる（-dev パッケージは段2に置いていく）。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    libzip4 \
+    libpng16-16 \
+    libjpeg62-turbo \
+    libfreetype6 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 段2でコンパイルした拡張の本体と、有効化の ini を受け取る。
+COPY --from=build /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
+COPY --from=build /usr/local/etc/php/conf.d/docker-php-ext-*.ini /usr/local/etc/php/conf.d/
+
+# RoadRunner の本体を段2から受け取る。
+COPY --from=build /usr/local/bin/rr /usr/local/bin/rr
+
+# 拡張が実際に読み込めることをビルドの時点で確かめる。
+# 実行時ライブラリが足りなければここでビルドが失敗し、本番へは出ない。
+RUN php -r '$need = ["pdo_pgsql", "zip", "bcmath", "sockets", "gd", "Zend OPcache"]; foreach ($need as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "extension not loaded: {$e}\n"); exit(1); } } $g = gd_info(); if (empty($g["JPEG Support"]) || empty($g["FreeType Support"])) { fwrite(STDERR, "gd lacks JPEG/FreeType support\n"); exit(1); } echo "PHP extensions OK\n";' \
+    && rr --version
+
+# OPcache の本番用設定（コードの読み直しをなくし、API の応答を速くする）
+COPY docker/php-opcache.ini /usr/local/etc/php/conf.d/php-opcache.ini
+RUN mkdir -p /tmp/php-opcache && chown www-data:www-data /tmp/php-opcache
+
+ENV APACHE_DOCUMENT_ROOT /var/www/html/public
+RUN sed -ri -s 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
+RUN sed -ri -s 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
+
+# Laravel の public/.htaccess（全リクエストを index.php へ送る）を効かせる。
+# mod_rewrite の有効化と、ドキュメントルートの AllowOverride All が無いと、
+# / 以外の全パスが Apache の 404 になる（2026-11-25 に Render 上で確認）。
+RUN a2enmod rewrite
+RUN printf '<Directory /var/www/html/public>\n\tAllowOverride All\n</Directory>\n' >> /etc/apache2/apache2.conf
+
+# ビルド済みの JS・CSS・フォント（public/build/assets）に、ブラウザのキャッシュの設定を付ける。
+# ファイル名にハッシュが付くので、1年・immutable にする（HTML・API・manifest には付けない）。
+RUN a2enmod headers
+COPY docker/apache-static-cache.conf /etc/apache2/conf-available/apache-static-cache.conf
+RUN a2enconf apache-static-cache
+
+# Apache（prefork）のプロセスの数を絞る（DB の接続の数を抑えるため）
+COPY docker/apache-mpm-prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
+
+WORKDIR /var/www/html
+COPY . /var/www/html
+# 段2で入れた vendor と、composer のスクリプトが作る bootstrap/cache、
+# 段1でビルドした public/build を受け取る（いずれも .dockerignore で文脈からは外れている）。
+COPY --from=build /var/www/html/vendor /var/www/html/vendor
+COPY --from=build /var/www/html/bootstrap/cache /var/www/html/bootstrap/cache
+COPY --from=assets /app/public/build /var/www/html/public/build
 
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
