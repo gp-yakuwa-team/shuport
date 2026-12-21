@@ -316,11 +316,11 @@ function renderStatusCounts(counts) {
     const section = document.getElementById('status-counts');
     section.querySelector('[data-dashboard-loading]')?.remove();
     section.setAttribute('aria-busy', 'false');
-    const grid = el('div', null, { class: 'mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9' });
+    const grid = el('div', null, { class: 'mt-3 grid grid-cols-3 gap-1.5 sm:gap-3 lg:grid-cols-9' });
     SELECTION_STATUSES.forEach((status) => {
         const link = el('a', null, {
             href: `/companies?status=${encodeURIComponent(status)}`,
-            class: 'flex min-h-[72px] min-w-0 flex-col justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 transition hover:border-brand-light hover:bg-brand-bg',
+            class: 'flex min-h-[64px] min-w-0 flex-col justify-between rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2.5 transition hover:border-brand-light hover:bg-brand-bg sm:px-3',
         });
         link.append(
             el('span', status, { class: 'truncate text-xs text-slate-600' }),
