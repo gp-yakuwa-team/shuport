@@ -69,7 +69,7 @@
                 <div class="flex items-center gap-3">
                     <span class="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-brand" aria-hidden="true"></span>
                     <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
-                        <div id="generate-progress-bar" class="h-full rounded-full bg-brand transition-[width] duration-500" style="width: 0%"></div>
+                        <div id="generate-progress-bar" class="h-full w-0 rounded-full bg-brand transition-[width] duration-500"></div>
                     </div>
                     <span id="generate-progress-pct" class="w-10 shrink-0 text-right text-sm font-bold text-navy">0%</span>
                 </div>
