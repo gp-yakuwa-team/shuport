@@ -17,6 +17,6 @@
         "@laravel/multiplex": "^0.4.6"
     },
     "dependencies": {
-        "@supabase/supabase-js": "^2.120.1"
+        "@supabase/supabase-js": "^2.121.0"
     }
 }
